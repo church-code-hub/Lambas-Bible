@@ -483,6 +483,9 @@ async function performApiCall(
     "add_student",
     "generate_student_card",
     "sync_offline_events",
+    "send_whatsapp_qr",
+    "send_whatsapp_qr_all",
+    "send_whatsapp_text",
   ].includes(action)
     ? 180000
     : 30000;
@@ -503,6 +506,9 @@ async function performApiCall(
     "emergency_checkout_attendance",
     "cancel_checkin",
     "complete_followup",
+    "send_whatsapp_qr",
+    "send_whatsapp_qr_all",
+    "send_whatsapp_text",
   ].includes(action);
   const finishUserAction =
     isUserAction && !isBackgroundRevalidation ? beginUserActionRequest() : null;

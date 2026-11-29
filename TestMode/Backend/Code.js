@@ -73,28 +73,8 @@ function getTestSpreadsheet_() {
     );
   }
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
-  const marker = spreadsheet.getSheetByName("_TEST_MODE");
-  if (!marker || marker.getRange("A1").getValue() !== "LAMBAS_TEST_ONLY") {
-    throw new Error("The configured spreadsheet is not marked as test-only.");
-  }
   cachedTestSpreadsheet_ = spreadsheet;
   return spreadsheet;
-}
-
-function testModeAllowlistConfigurationError_() {
-  if (
-    typeof TEST_MODE_ALLOWED_EMAILS === "undefined" ||
-    !Array.isArray(TEST_MODE_ALLOWED_EMAILS) ||
-    TEST_MODE_ALLOWED_EMAILS.length === 0
-  ) {
-    return {
-      success: false,
-      code: "TEST_MODE_NOT_CONFIGURED",
-      message:
-        "Test Mode is unavailable until a separate, test-only backend and spreadsheet are configured.",
-    };
-  }
-  return null;
 }
 
 function testModeConfigurationError_() {
@@ -112,24 +92,13 @@ function testModeConfigurationError_() {
   }
 }
 
-function isTestModeEmailAllowed_(email) {
-  const normalizedEmail = String(email || "").toLowerCase().trim();
-  return Boolean(
-    normalizedEmail &&
-      TEST_MODE_ALLOWED_EMAILS.some(
-        (allowedEmail) =>
-          String(allowedEmail || "").toLowerCase().trim() === normalizedEmail,
-      ),
-  );
-}
-
 function testModeAccessDenied_() {
   return {
     success: false,
     authorized: false,
     code: "TEST_MODE_ACCESS_DENIED",
     message:
-      "Access denied. Your email address is not authorized to use Test Mode.",
+      "Access denied. Add your email address to the test spreadsheet's Admins sheet.",
   };
 }
 
@@ -206,16 +175,16 @@ function decryptId(token) {
 // =========================================================================
 function doGet(e) {
   const params = e && e.parameter ? e.parameter : {};
+  if (params["hub.mode"] || params["hub.challenge"]) {
+    return verifyWhatsAppWebhookRequest_(params);
+  }
   const action = params.action;
   const identity = verifyGoogleIdToken_(params.idToken);
   if (!identity.success) return responseJSON_(identity);
-  const allowlistConfigurationError = testModeAllowlistConfigurationError_();
-  if (allowlistConfigurationError)
-    return responseJSON_(allowlistConfigurationError);
-  if (!isTestModeEmailAllowed_(identity.email))
-    return responseJSON_(testModeAccessDenied_());
   const configurationError = testModeConfigurationError_();
   if (configurationError) return responseJSON_(configurationError);
+  if (!isEmailAllowed(identity.email))
+    return responseJSON_(testModeAccessDenied_());
   const sessionError = requireTestModeSession_(
     params.testModeSessionToken,
     identity.email,
@@ -272,17 +241,18 @@ function doPost(e) {
       data = JSON.parse(e.postData.contents);
     else if (e && e.parameter) data = e.parameter;
 
+    if (data.object === "whatsapp_business_account") {
+      return processWhatsAppWebhook_(e, data);
+    }
+
     const identity = verifyGoogleIdToken_(data.idToken);
     if (!identity.success) return responseJSON_(identity);
 
     action = data.action;
-    const allowlistConfigurationError = testModeAllowlistConfigurationError_();
-    if (allowlistConfigurationError)
-      return responseJSON_(allowlistConfigurationError);
-    if (!isTestModeEmailAllowed_(identity.email))
-      return responseJSON_(testModeAccessDenied_());
     const configurationError = testModeConfigurationError_();
     if (configurationError) return responseJSON_(configurationError);
+    if (!isEmailAllowed(identity.email))
+      return responseJSON_(testModeAccessDenied_());
     if (!["check_test_access", "verify_test_mode_password"].includes(action)) {
       const sessionError = requireTestModeSession_(
         data.testModeSessionToken,
@@ -399,6 +369,14 @@ function doPost(e) {
           };
     } else if (action === "get_roster_management") {
       result = getRosterManagement_();
+    } else if (action === "get_whatsapp_messages") {
+      result = getWhatsAppMessages_();
+    } else if (action === "send_whatsapp_text") {
+      result = sendWhatsAppText_(data.phone, data.message);
+    } else if (action === "send_whatsapp_qr") {
+      result = sendWhatsAppQrToServant_(data.id, data.phone, identity.email);
+    } else if (action === "send_whatsapp_qr_all") {
+      result = sendWhatsAppQrToAll_(data.offset);
     } else if (action === "update_roster_person") {
       result = updateRosterPerson_(data.id, data.name, data.active, identity.email, {
         birthdate: data.birthdate,
@@ -425,6 +403,8 @@ function doPost(e) {
     else if (action === "add_student")
       result = saveStudentAndGenerateCard_(data.name, identity.email, {
         attendIfOpen: data.attendIfOpen !== false,
+        birthdate: data.birthdate,
+        phone: data.phone,
       });
     else if (action === "generate_student_card")
       result = generateStudentCard_(data.id);
@@ -451,9 +431,7 @@ function doPost(e) {
       code: action === "send_global_notification"
         ? "PUSH_SEND_FAILED"
         : "SERVER_ERROR",
-      message: action === "send_global_notification"
-        ? "تعذر إرسال الرسالة. تحقق من إعدادات Firebase وسجل التنفيذ."
-        : "تعذر إتمام الطلب. حاول مرة أخرى.",
+      message: safeBackendErrorMessage_(err, action),
     };
   }
 
@@ -726,6 +704,536 @@ function responseJSON_(data) {
   return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(
     ContentService.MimeType.JSON,
   );
+}
+
+function safeBackendErrorMessage_(error, action) {
+  const detail = String(error && error.message ? error.message : error || "")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
+    .replace(/access_token[=:]\s*[^&\s]+/gi, "access_token=[redacted]")
+    .slice(0, 240);
+  return detail
+    ? `تعذر تنفيذ ${String(action || "الطلب")}: ${detail}`
+    : "تعذر إتمام الطلب. راجع سجل التنفيذ في Apps Script.";
+}
+
+const WHATSAPP_BATCH_SIZE_ = 25;
+
+function getWhatsAppConfig_() {
+  const properties = getTestScriptProperties_();
+  const values = {
+    accessToken: properties.getProperty("WHATSAPP_ACCESS_TOKEN"),
+    phoneNumberId: properties.getProperty("WHATSAPP_PHONE_NUMBER_ID"),
+    verifyToken: properties.getProperty("WHATSAPP_WEBHOOK_VERIFY_TOKEN"),
+    allowedRecipients: properties.getProperty("WHATSAPP_ALLOWED_RECIPIENTS"),
+    birthdayTemplate: properties.getProperty("WHATSAPP_BIRTHDAY_TEMPLATE_NAME"),
+    birthdayLanguage: properties.getProperty("WHATSAPP_BIRTHDAY_LANGUAGE") || "en",
+    birthdayImageId: properties.getProperty("WHATSAPP_BIRTHDAY_IMAGE_ID"),
+    graphVersion: properties.getProperty("WHATSAPP_GRAPH_API_VERSION") || "v23.0",
+    defaultCountryCode: properties.getProperty("WHATSAPP_DEFAULT_COUNTRY_CODE") || "20",
+  };
+  return values;
+}
+
+function requireWhatsAppConfig_(requiredKeys) {
+  const config = getWhatsAppConfig_();
+  const missing = requiredKeys.filter((key) => !String(config[key] || "").trim());
+  if (missing.length) {
+    throw new Error(
+      "Missing Test Mode WhatsApp Script Properties: " +
+        missing.map((key) => "TEST_WHATSAPP_" + key.replace(/[A-Z]/g, (c) => "_" + c).toUpperCase()).join(", "),
+    );
+  }
+  if (!/^v\d+\.\d+$/.test(config.graphVersion)) {
+    throw new Error("TEST_WHATSAPP_GRAPH_API_VERSION must look like v23.0.");
+  }
+  return config;
+}
+
+function normalizeWhatsAppPhone_(value, defaultCountryCode) {
+  let phone = String(value || "").normalize("NFKC").trim();
+  if (!phone || phone.length > 32 || !/^[+0-9().\-\s]+$/.test(phone)) return "";
+  const hasPlus = phone.startsWith("+");
+  let digits = phone.replace(/\D/g, "");
+  const countryCode = String(defaultCountryCode || "20").replace(/\D/g, "");
+  if (!hasPlus && countryCode === "20" && /^01\d{9}$/.test(digits)) {
+    digits = "20" + digits.slice(1);
+  } else if (!hasPlus && countryCode === "20" && /^1\d{9}$/.test(digits)) {
+    digits = "20" + digits;
+  } else if (!hasPlus && countryCode && digits.startsWith("0")) {
+    digits = countryCode + digits.slice(1);
+  }
+  if (digits.length < 8 || digits.length > 15) return "";
+  return digits;
+}
+
+function getWhatsAppAllowedRecipients_(config) {
+  return new Set(
+    String(config.allowedRecipients || "")
+      .split(",")
+      .map((phone) => normalizeWhatsAppPhone_(phone, config.defaultCountryCode))
+      .filter(Boolean),
+  );
+}
+
+function assertWhatsAppRecipientAllowed_(phone, config) {
+  const normalized = normalizeWhatsAppPhone_(phone, config.defaultCountryCode);
+  if (!normalized) {
+    throw new Error("Enter a valid phone number with country code.");
+  }
+  if (!getWhatsAppAllowedRecipients_(config).has(normalized)) {
+    throw new Error("The recipient is not in TEST_WHATSAPP_ALLOWED_RECIPIENTS.");
+  }
+  return normalized;
+}
+
+function whatsappGraphUrl_(config, endpoint) {
+  return `https://graph.facebook.com/${config.graphVersion}/${endpoint}`;
+}
+
+function parseWhatsAppApiResponse_(response, operation) {
+  const status = response.getResponseCode();
+  let body = {};
+  try {
+    body = JSON.parse(response.getContentText() || "{}");
+  } catch (error) {
+    throw new Error(`WhatsApp ${operation} returned invalid JSON (HTTP ${status}).`);
+  }
+  if (status < 200 || status >= 300 || body.error) {
+    const providerMessage = String(body.error?.message || "")
+      .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
+      .slice(0, 180);
+    throw new Error(
+      `WhatsApp ${operation} failed (HTTP ${status})${providerMessage ? ": " + providerMessage : "."}`,
+    );
+  }
+  return body;
+}
+
+function uploadWhatsAppImage_(blob, name) {
+  const config = requireWhatsAppConfig_(["accessToken", "phoneNumberId"]);
+  const response = UrlFetchApp.fetch(
+    whatsappGraphUrl_(config, config.phoneNumberId + "/media"),
+    {
+      method: "post",
+      headers: { Authorization: "Bearer " + config.accessToken },
+      payload: {
+        messaging_product: "whatsapp",
+        type: "image/png",
+        file: blob.setName(name || "image.png"),
+      },
+      muteHttpExceptions: true,
+    },
+  );
+  const result = parseWhatsAppApiResponse_(response, "image upload");
+  if (!result.id) throw new Error("WhatsApp image upload did not return a media ID.");
+  return result.id;
+}
+
+function sendWhatsAppApiMessage_(recipient, message) {
+  const config = requireWhatsAppConfig_(["accessToken", "phoneNumberId", "allowedRecipients"]);
+  const normalizedRecipient = assertWhatsAppRecipientAllowed_(recipient, config);
+  const response = UrlFetchApp.fetch(
+    whatsappGraphUrl_(config, config.phoneNumberId + "/messages"),
+    {
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + config.accessToken },
+      payload: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: normalizedRecipient,
+        ...message,
+      }),
+      muteHttpExceptions: true,
+    },
+  );
+  const result = parseWhatsAppApiResponse_(response, "message send");
+  return {
+    success: true,
+    recipient: normalizedRecipient,
+    messageId: result.messages?.[0]?.id || "",
+  };
+}
+
+function isWhatsAppConfiguredForQr_() {
+  const config = getWhatsAppConfig_();
+  return ["accessToken", "phoneNumberId", "allowedRecipients"].every(
+    (key) => String(config[key] || "").trim(),
+  );
+}
+
+function sendWhatsAppQrForPerson_(person, phone) {
+  const config = requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+    "allowedRecipients",
+  ]);
+  const recipient = assertWhatsAppRecipientAllowed_(phone, config);
+  const fileId = String(person.fileId || "").trim();
+  if (!fileId) throw new Error("This servant does not have a generated QR card yet.");
+  const file = DriveApp.getFileById(fileId);
+  const mediaId = uploadWhatsAppImage_(file.getBlob(), "servant-qr.png");
+  return sendWhatsAppApiMessage_(recipient, {
+    type: "image",
+    image: {
+      id: mediaId,
+      caption: "QR attendance card: " + String(person.name || ""),
+    },
+  });
+}
+
+function sendWhatsAppQrToServant_(id, phone, adminEmail) {
+  const people = getRosterManagement_();
+  if (!people.success) return people;
+  const person = people.people.find((entry) => String(entry.id) === String(id));
+  if (!person || !person.active) {
+    return { success: false, code: "PERSON_NOT_FOUND", message: "الشخص غير موجود أو غير نشط." };
+  }
+  const targetPhone = String(phone || person.phone || "").trim();
+  if (!targetPhone) {
+    return { success: false, code: "PHONE_REQUIRED", message: "أدخل رقم هاتف الشخص." };
+  }
+  let recipient;
+  try {
+    const config = requireWhatsAppConfig_([
+      "accessToken",
+      "phoneNumberId",
+      "allowedRecipients",
+    ]);
+    recipient = assertWhatsAppRecipientAllowed_(targetPhone, config);
+  } catch (error) {
+    return {
+      success: false,
+      code: "WHATSAPP_SEND_FAILED",
+      message: safeBackendErrorMessage_(error, "WhatsApp QR"),
+    };
+  }
+  if (phone && String(phone).trim() !== String(person.phone || "").trim()) {
+    const saved = updateRosterPerson_(person.id, person.name, true, adminEmail, {
+      phone: targetPhone,
+    });
+    if (!saved.success) return saved;
+    person.phone = targetPhone;
+  }
+  try {
+    const fileMatch = String(person.driveUrl || "").match(/\/d\/([A-Za-z0-9_-]+)/) ||
+      String(person.driveUrl || "").match(/[?&]id=([A-Za-z0-9_-]+)/);
+    if (!fileMatch) {
+      throw new Error("This servant does not have a generated QR card yet.");
+    }
+    return sendWhatsAppQrForPerson_(
+      { ...person, fileId: fileMatch[1] },
+      recipient,
+    );
+  } catch (error) {
+    console.error("Could not send servant QR through WhatsApp.", error);
+    return {
+      success: false,
+      code: "WHATSAPP_SEND_FAILED",
+      message: safeBackendErrorMessage_(error, "WhatsApp QR"),
+    };
+  }
+}
+
+function sendWhatsAppQrToAll_(offsetValue) {
+  const config = requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+    "allowedRecipients",
+  ]);
+  const roster = getRosterManagement_();
+  if (!roster.success) return roster;
+  const offset = Math.max(0, Math.floor(Number(offsetValue) || 0));
+  const people = roster.people.filter((person) => person.active);
+  const batch = people.slice(offset, offset + WHATSAPP_BATCH_SIZE_);
+  const summary = { sent: 0, failed: 0, skipped: 0, failures: [] };
+  batch.forEach((person) => {
+    if (!person.phone || !person.driveUrl) {
+      summary.skipped++;
+      return;
+    }
+    try {
+      const fileMatch = person.driveUrl.match(/\/d\/([A-Za-z0-9_-]+)/) ||
+        person.driveUrl.match(/[?&]id=([A-Za-z0-9_-]+)/);
+      if (!fileMatch) throw new Error("QR card file is missing.");
+      sendWhatsAppQrForPerson_(
+        { ...person, fileId: fileMatch[1] },
+        person.phone,
+      );
+      summary.sent++;
+    } catch (error) {
+      summary.failed++;
+      if (summary.failures.length < 5) {
+        summary.failures.push({
+          name: person.name,
+          message: safeBackendErrorMessage_(error, "WhatsApp QR"),
+        });
+      }
+    }
+  });
+  const nextOffset = offset + batch.length;
+  return {
+    success: true,
+    ...summary,
+    nextOffset,
+    complete: nextOffset >= people.length,
+    total: people.length,
+  };
+}
+
+function sendWhatsAppText_(phone, message) {
+  const text = String(message || "").trim();
+  if (!text || text.length > 4096) {
+    return {
+      success: false,
+      code: "INVALID_MESSAGE",
+      message: "Enter a message of 1–4096 characters.",
+    };
+  }
+  try {
+    const result = sendWhatsAppApiMessage_(phone, {
+      type: "text",
+      text: { body: text, preview_url: false },
+    });
+    try {
+      recordWhatsAppOutboundMessage_(result.recipient, text, result.messageId);
+    } catch (error) {
+      console.error("WhatsApp reply sent but could not be logged.", error);
+    }
+    return result;
+  } catch (error) {
+    console.error("Could not send WhatsApp reply.", error);
+    return {
+      success: false,
+      code: "WHATSAPP_SEND_FAILED",
+      message: safeBackendErrorMessage_(error, "WhatsApp"),
+    };
+  }
+}
+
+function verifyWhatsAppWebhookRequest_(params) {
+  const output = ContentService.createTextOutput("");
+  try {
+    if (testModeConfigurationError_()) return output;
+    const config = requireWhatsAppConfig_(["verifyToken"]);
+    const valid =
+      params["hub.mode"] === "subscribe" &&
+      String(params["hub.verify_token"] || "") === config.verifyToken;
+    if (!valid) return ContentService.createTextOutput("Forbidden");
+    return ContentService.createTextOutput(String(params["hub.challenge"] || ""));
+  } catch (error) {
+    console.error("WhatsApp webhook verification failed.", error);
+    return output;
+  }
+}
+
+function processWhatsAppWebhook_(event, payload) {
+  const parameters = event && event.parameter ? event.parameter : {};
+  try {
+    if (testModeConfigurationError_()) {
+      return responseJSON_({ success: false, code: "TEST_MODE_NOT_CONFIGURED" });
+    }
+    const config = requireWhatsAppConfig_([
+      "verifyToken",
+      "phoneNumberId",
+      "allowedRecipients",
+    ]);
+    if (
+      String(parameters.whatsapp_token || "") !== config.verifyToken
+    ) {
+      return responseJSON_({ success: false, code: "WEBHOOK_UNAUTHORIZED" });
+    }
+    let saved = 0;
+    (payload.entry || []).forEach((entry) => {
+      (entry.changes || []).forEach((change) => {
+        const value = change.value || {};
+        const actualPhoneId = String(value.metadata?.phone_number_id || "");
+        if (actualPhoneId !== String(config.phoneNumberId)) return;
+        (value.messages || []).forEach((message) => {
+          const sender = normalizeWhatsAppPhone_(
+            message.from,
+            config.defaultCountryCode,
+          );
+          if (!sender || !getWhatsAppAllowedRecipients_(config).has(sender)) return;
+          if (!recordWhatsAppInboundMessage_(message, sender)) return;
+          saved++;
+        });
+      });
+    });
+    return responseJSON_({ success: true, saved });
+  } catch (error) {
+    console.error("WhatsApp webhook processing failed.", error);
+    return responseJSON_({
+      success: false,
+      code: "WEBHOOK_PROCESSING_FAILED",
+      message: safeBackendErrorMessage_(error, "WhatsApp webhook"),
+    });
+  }
+}
+
+function recordWhatsAppInboundMessage_(message, sender) {
+  const messageId = String(message.id || "").trim();
+  if (!messageId) return false;
+  const properties = getTestScriptProperties_();
+  const propertyKey = "WHATSAPP_INBOUND_" + messageId.replace(/[^A-Za-z0-9_-]/g, "_");
+  return withScriptLock_(() => {
+    if (properties.getProperty(propertyKey)) return false;
+    const sheet = getWhatsAppMessagesSheet_();
+    const type = String(message.type || "unknown");
+    const text = type === "text"
+      ? String(message.text?.body || "")
+      : `[${type} message]`;
+    sheet.appendRow([
+      new Date(),
+      sender,
+      "inbound",
+      type,
+      text.startsWith("=") ? "'" + text : text,
+      messageId,
+      "received",
+    ]);
+    properties.setProperty(propertyKey, new Date().toISOString());
+    return true;
+  });
+}
+
+function getWhatsAppMessagesSheet_() {
+  const spreadsheet = getTestSpreadsheet_();
+  let sheet = spreadsheet.getSheetByName("WhatsApp Messages");
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet("WhatsApp Messages");
+    sheet.getRange(1, 1, 1, 7).setValues([[
+      "Received At", "Phone", "Direction", "Message Type", "Message", "WhatsApp Message ID", "Status",
+    ]]);
+  }
+  return sheet;
+}
+
+function recordWhatsAppOutboundMessage_(recipient, text, messageId) {
+  getWhatsAppMessagesSheet_().appendRow([
+    new Date(),
+    recipient,
+    "outbound",
+    "text",
+    text.startsWith("=") ? "'" + text : text,
+    messageId || "",
+    "sent",
+  ]);
+}
+
+function getWhatsAppMessages_() {
+  const spreadsheet = getTestSpreadsheet_();
+  const sheet = spreadsheet.getSheetByName("WhatsApp Messages");
+  if (!sheet || sheet.getLastRow() < 2) return { success: true, messages: [] };
+  const lastRow = sheet.getLastRow();
+  const rows = sheet.getRange(Math.max(2, lastRow - 199), 1, Math.min(200, lastRow - 1), 7).getValues();
+  const namesByPhone = new Map(
+    (getRosterSnapshot_() || []).map((person) => [
+      normalizeWhatsAppPhone_(person.phone, getWhatsAppConfig_().defaultCountryCode),
+      person.name,
+    ]),
+  );
+  return {
+    success: true,
+    messages: rows.reverse().map((row, index) => ({
+      id: String(row[5] || `row-${index}`),
+      timestamp: row[0] instanceof Date ? row[0].toISOString() : String(row[0] || ""),
+      phone: String(row[1] || ""),
+      name: namesByPhone.get(String(row[1] || "")) || "",
+      direction: String(row[2] || ""),
+      type: String(row[3] || ""),
+      message: String(row[4] || ""),
+      status: String(row[6] || ""),
+    })),
+  };
+}
+
+function sendWhatsAppBirthdayMessages_() {
+  const config = requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+    "allowedRecipients",
+    "birthdayTemplate",
+    "birthdayImageId",
+  ]);
+  const today = Utilities.formatDate(
+    new Date(),
+    Session.getScriptTimeZone(),
+    "yyyy-MM-dd",
+  );
+  const [, month, day] = today.split("-").map(Number);
+  const people = getRosterSnapshot_().filter((person) =>
+    person.birthdate === `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` &&
+    person.phone,
+  );
+  if (!people.length) return { success: true, sent: 0, skipped: 0 };
+  const properties = getTestScriptProperties_();
+  const sendablePeople = [];
+  let skipped = 0;
+  people.forEach((person) => {
+    const recipient = normalizeWhatsAppPhone_(person.phone, config.defaultCountryCode);
+    if (!recipient || !getWhatsAppAllowedRecipients_(config).has(recipient)) {
+      skipped++;
+      return;
+    }
+    const stateKey = `WHATSAPP_BIRTHDAY_SENT_${today}_${person.id}`;
+    if (properties.getProperty(stateKey) === "SENT") {
+      skipped++;
+      return;
+    }
+    sendablePeople.push({ person, recipient, stateKey });
+  });
+  if (!sendablePeople.length) return { success: true, sent: 0, skipped };
+  const image = DriveApp.getFileById(config.birthdayImageId).getBlob();
+  const mediaId = uploadWhatsAppImage_(image, "birthday-cake.png");
+  let sent = 0;
+  sendablePeople.forEach(({ person, recipient, stateKey }) => {
+    const result = sendWhatsAppApiMessage_(recipient, {
+      type: "template",
+      template: {
+        name: config.birthdayTemplate,
+        language: { code: config.birthdayLanguage },
+        components: [
+          {
+            type: "header",
+            parameters: [{ type: "image", image: { id: mediaId } }],
+          },
+          {
+            type: "body",
+            parameters: [{ type: "text", text: person.name }],
+          },
+        ],
+      },
+    });
+    if (result.success) {
+      properties.setProperty(stateKey, "SENT");
+      sent++;
+    }
+  });
+  return { success: true, sent, skipped };
+}
+
+function installWhatsAppBirthdayTrigger() {
+  getTestSpreadsheet_();
+  requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+    "allowedRecipients",
+    "birthdayTemplate",
+    "birthdayImageId",
+  ]);
+  const exists = ScriptApp.getProjectTriggers().some(
+    (trigger) =>
+      trigger.getHandlerFunction() === "sendWhatsAppBirthdayMessages_",
+  );
+  if (!exists) {
+    ScriptApp.newTrigger("sendWhatsAppBirthdayMessages_")
+      .timeBased()
+      .everyDays(1)
+      .atHour(9)
+      .nearMinute(0)
+      .create();
+  }
+  return { success: true, installed: !exists };
 }
 
 const PUSH_SUBSCRIPTIONS_SHEET_NAME_ = "Push Subscriptions";
@@ -1165,6 +1673,8 @@ function syncOfflineEvents_(events, adminEmail) {
         eventResult = saveStudentAndGenerateCard_(event.name, adminEmail, {
           timestamp: timestamp,
           attendIfOpen: event.attendIfOpen === true,
+          birthdate: event.birthdate,
+          phone: event.phone,
         });
       } else {
         eventResult = {
@@ -1305,11 +1815,6 @@ function loadAdminsMap_() {
   if (cachedAdminsMap_) return cachedAdminsMap_;
   const map = new Map();
   try {
-    const ownerEmail = getTestSpreadsheet_()
-      .getOwner()
-      .getEmail();
-    if (ownerEmail) map.set(ownerEmail.toLowerCase().trim(), "المالك");
-
     const sheet =
       getTestSpreadsheet_().getSheetByName("Admins");
     if (sheet) {
@@ -1328,7 +1833,8 @@ function loadAdminsMap_() {
 }
 
 function isEmailAllowed(email) {
-  return isTestModeEmailAllowed_(email);
+  if (!email) return false;
+  return loadAdminsMap_().has(email.toString().toLowerCase().trim());
 }
 
 function getAdminNameByEmail(email) {
@@ -1547,6 +2053,7 @@ function getSettings() {
   const sheet = getSettingsSheet_();
   const data = sheet.getDataRange().getValues();
   const settings = Object.assign({}, DEFAULT_SETTINGS);
+  let hasSavedPassword = false;
 
   for (let i = 1; i < data.length; i++) {
     const key = data[i][0] ? data[i][0].toString().trim() : "";
@@ -1556,12 +2063,9 @@ function getSettings() {
     if (key === "EndTime" && value) settings.endTime = value.toString().trim();
     if (key === "AcceptedDelay" && value !== "" && value !== null)
       settings.acceptedDelay = Number(value);
-    if (key === "Password" && value !== "" && value !== null)
+    if (key === "Password" && value !== "" && value !== null) {
       settings.password = String(value).trim();
-    else {
-      settings.password = getRequiredScriptProperty_(
-        "INITIAL_SETTINGS_PASSWORD_PROPERTY",
-      );
+      hasSavedPassword = true;
     }
     if (
       key === "AllowedDays" &&
@@ -1576,6 +2080,11 @@ function getSettings() {
         .filter((d) => !isNaN(d) && d >= 0 && d <= 6);
       if (parsedDays.length > 0) settings.allowedDays = parsedDays;
     }
+  }
+  if (!hasSavedPassword) {
+    settings.password = getRequiredScriptProperty_(
+      INITIAL_SETTINGS_PASSWORD_PROPERTY,
+    );
   }
   cachedSettings_ = settings;
   return settings;
@@ -3982,6 +4491,24 @@ function saveStudentAndGenerateCard_(name, adminEmail, options = {}) {
       code: "NAME_TOO_LONG",
       message: "يجب ألا يتجاوز الاسم 120 حرفاً.",
     };
+  const birthdate = options.birthdate
+    ? normalizeRosterBirthdate_(options.birthdate)
+    : "";
+  if (options.birthdate && !birthdate) {
+    return {
+      success: false,
+      code: "INVALID_BIRTHDATE",
+      message: "يرجى إدخال شهر ويوم صالحين.",
+    };
+  }
+  const phone = normalizeRosterPhone_(options.phone);
+  if (phone === null) {
+    return {
+      success: false,
+      code: "INVALID_PHONE",
+      message: "يرجى إدخال رقم هاتف صالح.",
+    };
+  }
 
   const cleanEmail = String(adminEmail || "")
     .toLowerCase()
@@ -4039,7 +4566,7 @@ function saveStudentAndGenerateCard_(name, adminEmail, options = {}) {
         cleanEmail,
         adminName,
       ]);
-    rosterSheet.appendRow([newId, cleanName, "", "", "", "Active"]);
+    rosterSheet.appendRow([newId, cleanName, birthdate, phone, "", "Active"]);
     if (attendanceSheet) attendanceSheet.appendRow([newId, cleanName]);
 
     const shouldAttend = options.attendIfOpen !== false;
@@ -4085,10 +4612,22 @@ function saveStudentAndGenerateCard_(name, adminEmail, options = {}) {
     ? cardRes.cards.find((card) => String(card.id) === String(reservation.id))
     : null;
   const cardUrl = generatedCard ? generatedCard.driveUrl : "";
+  let whatsapp = null;
+  if (phone) {
+    if (cardUrl && isWhatsAppConfiguredForQr_()) {
+      whatsapp = sendWhatsAppQrToServant_(reservation.id, "", adminEmail);
+    } else {
+      whatsapp = {
+        success: false,
+        code: cardUrl ? "WHATSAPP_NOT_CONFIGURED" : "CARD_GENERATION_FAILED",
+      };
+    }
+  }
   return {
     ...reservation,
     driveUrl: cardUrl,
     cardGenerationFailed: !cardUrl,
+    whatsapp,
     code: cardUrl ? "STUDENT_CREATED" : "STUDENT_CREATED_CARD_FAILED",
   };
 }

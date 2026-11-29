@@ -165,7 +165,7 @@ async function validateSavedSession() {
       }
       logoutUser(
         testAccess.denied
-          ? "Access denied. Your email address is not authorized to use Test Mode."
+          ? "Access denied. Ask a Test Mode administrator to add your email to the test spreadsheet's Admins sheet."
           : "Test Mode access could not be verified. Check the isolated test backend configuration.",
       );
       return;
@@ -325,7 +325,7 @@ async function handleCredentialResponse(response) {
       sessionStorage.removeItem("google_id_token");
       showLoginError(
         testAccess.denied
-          ? "Access denied. Your email address is not authorized to use Test Mode."
+          ? "Access denied. Ask a Test Mode administrator to add your email to the test spreadsheet's Admins sheet."
           : "Test Mode access could not be verified. Check the isolated test backend configuration.",
       );
       return;

@@ -132,4 +132,10 @@ function beginUserActionRequest() {
   };
 }
 
-var activePreviewCard = { fileId: "", driveUrl: "", name: "", phone: "" };
+var activePreviewCard = {
+  id: "",
+  fileId: "",
+  driveUrl: "",
+  name: "",
+  phone: "",
+};

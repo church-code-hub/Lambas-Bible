@@ -1628,7 +1628,13 @@ function renderCardShareResults(res, resDiv) {
       statusLabel.textContent = statusText;
       cardBox.append(nameLabel, statusLabel);
       cardBox.onclick = () =>
-        openCardPreview(item.fileId, item.driveUrl, item.name, item.phone);
+        openCardPreview(
+          item.fileId,
+          item.driveUrl,
+          item.name,
+          item.phone,
+          item.id,
+        );
       resDiv.appendChild(cardBox);
     });
     updateOnlineOnlyControls();

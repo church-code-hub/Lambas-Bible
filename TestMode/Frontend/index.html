@@ -47,7 +47,7 @@
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#0d1b2a" />
     <link rel="apple-touch-icon" href="Assets/icons/icon-192.png" />
-    <link rel="stylesheet" href="./css/styles.css?v=90" />
+    <link rel="stylesheet" href="./css/styles.css?v=91" />
   </head>
   <body data-theme="dark">
     <div class="ambient-blobs" aria-hidden="true">
@@ -312,6 +312,10 @@
           <button id="tutorialShareAction" class="tile" data-online-only onclick="showView('cardShareView')">
             <span class="ico"><i class="fa-solid fa-share-nodes"></i></span
             ><span data-i18n="shareCard">مشاركة كارت QR</span>
+          </button>
+          <button id="whatsAppInboxAction" class="tile" data-online-only onclick="openWhatsAppInbox()">
+            <span class="ico"><i class="fa-brands fa-whatsapp"></i></span
+            ><span data-i18n="whatsAppInboxTitle">WhatsApp messages</span>
           </button>
           <button id="tutorialReportsAction" class="tile" data-online-only onclick="openAttendanceReport()">
             <span class="ico"><i class="fa-solid fa-chart-column"></i></span
@@ -1070,11 +1074,13 @@
         >
           بحث عن الكارت
         </button>
-        <details class="whatsapp-automation-controls">
-          <summary data-i18n="whatsAppAutomationTitle">WhatsApp Business automation</summary>
-          <p class="report-note" data-i18n="whatsAppAutomationDisabled">Automatic WhatsApp messages are disabled in this test build.</p>
-          <button class="btn secondary" type="button" disabled aria-disabled="true" data-i18n="whatsAppQrCampaign">Send unsent QR messages</button>
-        </details>
+        <button
+          class="btn secondary"
+          data-online-only
+          type="button"
+          onclick="sendQrCardsToAllServants()"
+          data-i18n="sendQrToAll"
+        >Send QR cards to all servants</button>
         <div
           id="shareResults"
           style="margin-top: 15px"
@@ -1089,6 +1095,16 @@
           <span data-i18n="cardPreviewTitle">معاينة الكارت والمشاركة</span>
         </h2>
         <div class="name" id="previewStudentName">اسم المخدوم</div>
+        <label for="whatsAppQrPhone" data-i18n="phoneNumberLabel">Phone number</label>
+        <input
+          id="whatsAppQrPhone"
+          type="tel"
+          inputmode="tel"
+          maxlength="32"
+          autocomplete="tel"
+          placeholder="+20..."
+          data-i18n-placeholder="whatsAppPhonePlaceholder"
+        />
         <div
           class="camera-wrapper"
           style="
@@ -1118,6 +1134,10 @@
         <button class="btn" data-online-only onclick="shareCurrentCardImage()">
           <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
           <span data-i18n="sendWhatsAppBtn">Send with WhatsApp</span>
+        </button>
+        <button class="btn secondary" data-online-only type="button" onclick="sendCurrentQrCardWhatsApp()">
+          <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+          <span data-i18n="sendQrToServant">Send QR to servant</span>
         </button>
         <button class="btn secondary" data-online-only onclick="openCurrentCardDrive()">
           <i class="fa-solid fa-folder-open"></i>
@@ -1152,6 +1172,18 @@
           autocomplete="off"
           enterkeyhint="done"
         />
+        <label for="newStudentPhone" data-i18n="phoneNumberLabel">Phone number</label>
+        <input
+          type="tel"
+          id="newStudentPhone"
+          maxlength="32"
+          inputmode="tel"
+          autocomplete="tel"
+          placeholder="+20..."
+          data-i18n-placeholder="whatsAppPhonePlaceholder"
+        />
+        <label for="newStudentBirthdate" data-i18n="birthdayLabel">Birthday</label>
+        <input type="date" id="newStudentBirthdate" />
         <label class="attendance-choice" for="attendNewStudent">
           <input type="checkbox" id="attendNewStudent" checked />
           <span data-i18n="attendNewStudent"
@@ -1170,6 +1202,18 @@
           عرض رسالة تجريبية
         </button>
         <div id="addResult" style="margin-top: 12px; text-align: center"></div>
+      </div>
+
+      <div id="whatsAppView" style="display: none">
+        <h2>
+          <i class="fa-brands fa-whatsapp"></i>
+          <span data-i18n="whatsAppInboxTitle">WhatsApp messages</span>
+        </h2>
+        <button class="btn secondary" type="button" data-online-only onclick="loadWhatsAppMessages()">
+          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+          <span data-i18n="refreshWhatsAppMessages">Refresh messages</span>
+        </button>
+        <div id="whatsAppMessages" class="report-list" aria-live="polite"></div>
       </div>
 
       <!-- 5. Admin Settings View -->
@@ -1479,14 +1523,14 @@
       </div>
     </div>
 
-  <script src="./js/app-state.js?v=82"></script>
-  <script src="./js/app-i18n.js?v=92"></script>
-  <script src="./js/app-core.js?v=80"></script>
+  <script src="./js/app-state.js?v=83"></script>
+  <script src="./js/app-i18n.js?v=93"></script>
+  <script src="./js/app-core.js?v=81"></script>
   <script src="./js/app-offline.js?v=79"></script>
-  <script src="./js/app-views.js?v=92"></script>
+  <script src="./js/app-views.js?v=93"></script>
   <script src="./js/app-individual.js?v=2"></script>
-  <script src="./js/app-auth.js?v=84"></script>
-  <script src="./js/app-scanner-search.js?v=79"></script>
-  <script src="./js/app-cards-admin.js?v=77"></script>
+  <script src="./js/app-auth.js?v=85"></script>
+  <script src="./js/app-scanner-search.js?v=80"></script>
+  <script src="./js/app-cards-admin.js?v=78"></script>
   </body>
 </html>

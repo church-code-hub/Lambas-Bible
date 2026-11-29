@@ -74,8 +74,7 @@ function createBackendContext({
   enabled = "true",
   spreadsheetId = "test-spreadsheet",
   productionSpreadsheetId = "production-spreadsheet",
-  marker = "LAMBAS_TEST_ONLY",
-  allowlist = ["Tester@Example.com"],
+  admins = [["Tester@Example.com", "Test User"]],
   whatsappConsentRows = [],
   whatsappRosterRows = [],
 } = {}) {
@@ -101,12 +100,14 @@ function createBackendContext({
     },
     remove: (key) => testModeSessions.delete(key),
   };
-  const markerSheet = {
-    getRange: () => ({ getValue: () => marker }),
+  const adminsSheet = {
+    getDataRange: () => ({
+      getValues: () => [["Email", "Name"], ...admins],
+    }),
   };
   const testSpreadsheet = {
     getSheetByName: (name) => {
-      if (name === "_TEST_MODE") return markerSheet;
+      if (name === "Admins") return adminsSheet;
       if (name === "Roster") {
         return {
           getLastRow: () => whatsappRosterRows.length,
@@ -194,18 +195,7 @@ function createBackendContext({
   };
   context.scriptProperties = propertyValues;
   vm.createContext(context);
-  vm.runInContext(
-    fs.readFileSync(
-      path.join(testModeRoot, "Backend", "TestModeConfig.gs"),
-      "utf8",
-    ),
-    context,
-  );
   vm.runInContext(backendSource, context);
-  vm.runInContext(
-    `TEST_MODE_ALLOWED_EMAILS.splice(0, TEST_MODE_ALLOWED_EMAILS.length, ...${JSON.stringify(allowlist)});`,
-    context,
-  );
   const getTestSpreadsheet = context.getTestSpreadsheet_;
   context.testSpreadsheetCalls = 0;
   context.getTestSpreadsheet_ = function () {
@@ -228,9 +218,6 @@ function createBackendContext({
           ? "second@example.com"
           : "outsider@example.com",
     };
-  };
-  context.isEmailAllowed = () => {
-    throw new Error("Non-allowlisted identity reached application authorization.");
   };
   return context;
 }
@@ -264,9 +251,9 @@ function issueTestModeSession(context, password = "test-password-only-for-tests"
   return result.sessionToken;
 }
 
-test("server-side allowlist trims and ignores case; outsider is denied", () => {
+test("Admins sheet authorization trims and ignores case; outsider is denied", () => {
   const context = createBackendContext({
-    allowlist: ["  tester@example.com  "],
+    admins: [["  tester@example.com  ", "Tester"]],
   });
   const allowed = post(context, "check_test_access", "test-token");
 
@@ -280,7 +267,7 @@ test("server-side allowlist trims and ignores case; outsider is denied", () => {
   assert.equal(denied.authorized, false);
 });
 
-test("direct application API calls, including check_auth, enforce the allowlist", () => {
+test("direct application API calls, including check_auth, enforce Admins authorization", () => {
   const context = createBackendContext();
   for (const action of ["scan", "check_auth", "get_roster"]) {
     const denied = post(context, action, "outsider-token");
@@ -293,7 +280,7 @@ test("direct application API calls, including check_auth, enforce the allowlist"
   assert.equal(getDenied.code, "TEST_MODE_ACCESS_DENIED");
 });
 
-test("invalid and unauthorized callers are rejected before spreadsheet access", () => {
+test("invalid tokens are rejected before sheet access and non-admins are denied", () => {
   const context = createBackendContext();
   const invalidPost = post(context, "scan", "invalid-token");
   assert.equal(invalidPost.code, "AUTH_INVALID");
@@ -310,11 +297,11 @@ test("invalid and unauthorized callers are rejected before spreadsheet access", 
     parameter: { action: "search", idToken: "outsider-token" },
   });
   assert.equal(unauthorizedGet.code, "TEST_MODE_ACCESS_DENIED");
-  assert.equal(context.testSpreadsheetCalls, 0);
-  assert.deepEqual(context.openedSpreadsheetIds, []);
+  assert.equal(context.testSpreadsheetCalls > 0, true);
+  assert.deepEqual(context.openedSpreadsheetIds, ["test-spreadsheet"]);
 });
 
-test("backend fails closed when disabled, unmarked, or missing separate config", () => {
+test("backend fails closed when disabled or missing separate config; no marker is required", () => {
   const disabledContext = createBackendContext({ enabled: "false" });
   const disabled = post(
     disabledContext,
@@ -327,18 +314,14 @@ test("backend fails closed when disabled, unmarked, or missing separate config",
   });
   assert.equal(disabledGet.code, "TEST_MODE_NOT_CONFIGURED");
 
-  const unmarkedContext = createBackendContext({ marker: "production" });
-  const unmarked = post(
-    unmarkedContext,
+  const noMarkerContext = createBackendContext();
+  const noMarker = post(
+    noMarkerContext,
     "check_test_access",
     "test-token",
   );
-  assert.equal(unmarked.code, "TEST_MODE_NOT_CONFIGURED");
-  assert.equal(unmarkedContext.testSpreadsheetCalls, 1);
-  const unmarkedGet = unmarkedContext.doGet({
-    parameter: { action: "search", idToken: "test-token" },
-  });
-  assert.equal(unmarkedGet.code, "TEST_MODE_NOT_CONFIGURED");
+  assert.equal(noMarker.authorized, true);
+  assert.equal(noMarkerContext.testSpreadsheetCalls > 0, true);
 
   const missingIds = post(
     createBackendContext({ spreadsheetId: "", productionSpreadsheetId: "" }),
@@ -347,14 +330,14 @@ test("backend fails closed when disabled, unmarked, or missing separate config",
   );
   assert.equal(missingIds.code, "TEST_MODE_NOT_CONFIGURED");
 
-  const emptyAllowlistContext = createBackendContext({ allowlist: [] });
-  const emptyAllowlist = post(
-    emptyAllowlistContext,
+  const noAdminsContext = createBackendContext({ admins: [] });
+  const noAdmins = post(
+    noAdminsContext,
     "check_test_access",
     "test-token",
   );
-  assert.equal(emptyAllowlist.code, "TEST_MODE_NOT_CONFIGURED");
-  assert.equal(emptyAllowlistContext.testSpreadsheetCalls, 0);
+  assert.equal(noAdmins.code, "TEST_MODE_ACCESS_DENIED");
+  assert.equal(noAdminsContext.testSpreadsheetCalls > 0, true);
 });
 
 test("same production/test spreadsheet IDs are rejected before opening a sheet", () => {
@@ -398,7 +381,10 @@ test("Test Mode password is checked server-side and never returned", () => {
 
 test("Test Mode application APIs require a valid identity-bound password session", () => {
   const context = createBackendContext({
-    allowlist: ["Tester@Example.com", "second@example.com"],
+    admins: [
+      ["Tester@Example.com", "Test User"],
+      ["second@example.com", "Second User"],
+    ],
   });
   const request = (action, data = {}) => context.doPost({
     postData: {
@@ -407,7 +393,7 @@ test("Test Mode application APIs require a valid identity-bound password session
   });
   const bypass = request("get_whatsapp_automation_status");
   assert.equal(bypass.code, "TEST_MODE_SESSION_REQUIRED");
-  assert.equal(context.testSpreadsheetCalls, 1);
+  assert.equal(context.testSpreadsheetCalls, 2);
 
   const deniedPassword = request("verify_test_mode_password", {
     password: "wrong",
@@ -718,7 +704,7 @@ test("Test Mode storage shim isolates every local and session storage key", () =
   assert.equal(productionLocal.getItem("app_user"), "production-profile");
 });
 
-test("test frontend blocks application API calls before allowlist verification", async () => {
+test("test frontend blocks application API calls before Admins authorization", async () => {
   const appCore = fs.readFileSync(
     path.join(testModeRoot, "Frontend", "js", "app-core.js"),
     "utf8",
@@ -957,7 +943,7 @@ test("test clone is visibly marked, has same-origin return, and no entry action"
   assert.match(auth, /const clearStores = \["roster", "apiCache"\]/);
   assert.match(state, /LAMBAS_TEST_STORAGE_READY/);
   assert.match(appOffline, /lambas-test-mode-attendance-offline-v1/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v14/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v15/);
   assert.doesNotMatch(serviceWorker, /lambas-attendance-offline/);
   assert.match(serviceWorker, /action: "check_test_access"/);
   assert.match(appOffline, /testModeSessionToken:\s*testModeSyncSessionToken/);
@@ -1151,7 +1137,7 @@ test("Test Mode Theme Studio offers palettes, styles, system mode and isolated p
   assert.match(foundation, /data-palette="emerald"\]\[data-theme="light"/);
   assert.match(foundation, /data-palette="pearl"\]\[data-theme="dark"/);
   assert.match(foundation, /data-palette="royal"\]\[data-theme="light"/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v14/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v15/);
 });
 
 test("Test Mode dashboard has one edit mode with drag and border resize", () => {

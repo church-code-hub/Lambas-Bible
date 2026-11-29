@@ -31,6 +31,7 @@ function makeSheet(rows, id = 1) {
   const data = rows.map((row) => row.slice());
   const sheet = {
     data,
+    getDataRange: () => ({ getValues: () => data.map((row) => row.slice()) }),
     getLastRow: () => data.length,
     getLastColumn: () =>
       data.reduce((maximum, row) => Math.max(maximum, row.length), 0),
@@ -95,9 +96,10 @@ function makeSheet(rows, id = 1) {
 }
 
 function createBackendContext() {
-  const markerSheet = {
-    getRange: () => ({ getValue: () => "LAMBAS_TEST_ONLY" }),
-  };
+  const adminsSheet = makeSheet([
+    ["Email", "Name"],
+    ["tester@example.com", "Tester"],
+  ]);
   const rosterSheet = makeSheet([
     ["ID", "Name", "Birthdate", "Phone", "Drive Link", "Status"],
     [7, "Sample Person", "02-29", "555-0100", "", "Active"],
@@ -131,7 +133,7 @@ function createBackendContext() {
   const errorLogs = [];
   let temporarySpreadsheetCount = 0;
   const sourceSheets = new Map([
-    ["_TEST_MODE", markerSheet],
+    ["Admins", adminsSheet],
     ["Roster", rosterSheet],
     ["Attendance", attendanceSheet],
     ["Check-in & Check-out", checkinSheet],
@@ -139,6 +141,7 @@ function createBackendContext() {
   const testSpreadsheet = {
     getSheetByName: (name) => sourceSheets.get(name) || null,
     getSpreadsheetTimeZone: () => "UTC",
+    getOwner: () => ({ getEmail: () => "owner@example.com" }),
   };
   const temporaryFolder = {
     getDescription: () => "LAMBAS_TEST_ONLY",
@@ -283,18 +286,7 @@ function createBackendContext() {
     },
   };
   vm.createContext(context);
-  vm.runInContext(
-    fs.readFileSync(
-      path.join(testModeRoot, "Backend", "TestModeConfig.gs"),
-      "utf8",
-    ),
-    context,
-  );
   vm.runInContext(backendSource, context);
-  vm.runInContext(
-    `TEST_MODE_ALLOWED_EMAILS.splice(0, TEST_MODE_ALLOWED_EMAILS.length, "tester@example.com");`,
-    context,
-  );
   checkinSheet.data.push(
     [7, "Sample Person", makeDate(context, "2025-03-11"), "", "", "", "15 minutes", "Active"],
     [7, "Sample Person", makeDate(context, "2025-03-18"), "", "", "", "", "Active"],
@@ -653,7 +645,7 @@ test("attendance image text wraps long names instead of clipping them", () => {
   );
 });
 
-test("individual API actions still enforce Test Mode allowlisting before data access", () => {
+test("individual API actions enforce Admins authorization before application actions", () => {
   const context = createBackendContext();
   const denied = post(
     context,
@@ -678,7 +670,7 @@ test("individual API actions still enforce Test Mode allowlisting before data ac
     "outsider-token",
   );
   assert.equal(deniedExport.code, "TEST_MODE_ACCESS_DENIED");
-  assert.deepEqual(context.openedSpreadsheetIds, []);
+  assert.deepEqual(context.openedSpreadsheetIds, ["only-test-spreadsheet"]);
 });
 
 test("birthday week starts Tuesday and ends Monday across weekday boundaries", () => {

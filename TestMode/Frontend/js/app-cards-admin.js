@@ -1,11 +1,13 @@
-function openCardPreview(fileId, driveUrl, studentName, phone = "") {
+function openCardPreview(fileId, driveUrl, studentName, phone = "", id = "") {
   activePreviewCard = {
+    id: String(id || ""),
     fileId: fileId,
     driveUrl: driveUrl,
     name: studentName,
     phone: phone || "",
   };
   document.getElementById("previewStudentName").innerText = studentName;
+  document.getElementById("whatsAppQrPhone").value = phone || "";
 
   const fetchUrl = resolveHighQualityDriveImageUrl(driveUrl);
 
@@ -111,11 +113,17 @@ function openCurrentCardDrive() {
 
 async function submitNewStudent() {
   var name = document.getElementById("newStudentName").value.trim();
+  const phone = document.getElementById("newStudentPhone").value.trim();
+  const birthdate = document.getElementById("newStudentBirthdate").value;
   const attendIfOpen = document.getElementById("attendNewStudent").checked;
   const submitButton = document.getElementById("btnAddStudent");
   if (submitButton.disabled) return;
   if (!name) {
     showToast("Please enter servant name", "error");
+    return;
+  }
+  if (phone && !/^[+0-9().\-\s]+$/.test(phone)) {
+    showToast(translations[currentLang].phoneNumberInvalid, "error");
     return;
   }
   if (
@@ -144,6 +152,8 @@ async function submitNewStudent() {
     ].join(" · ");
     resultContainer.appendChild(status);
     document.getElementById("newStudentName").value = "";
+    document.getElementById("newStudentPhone").value = "";
+    document.getElementById("newStudentBirthdate").value = "";
     showToast(translations[currentLang].offlineAddQueued, "info");
   };
   const showAddedResult = (result = null) => {
@@ -181,6 +191,9 @@ async function submitNewStudent() {
       link.append(document.createTextNode(translateText(link.dataset.message)));
       resultContainer.appendChild(link);
     }
+    document.getElementById("newStudentName").value = "";
+    document.getElementById("newStudentPhone").value = "";
+    document.getElementById("newStudentBirthdate").value = "";
   };
   try {
     if (!currentUser || (navigator.onLine && !googleIdToken))
@@ -189,6 +202,8 @@ async function submitNewStudent() {
       await queueOfflineEvent({
         type: "add_student",
         name: name,
+        phone,
+        birthdate,
         attendIfOpen: attendIfOpen,
       });
       showQueuedResult();
@@ -198,17 +213,19 @@ async function submitNewStudent() {
     const event = {
       type: "add_student",
       name,
+      phone,
+      birthdate,
       attendIfOpen,
       eventId: crypto.randomUUID(),
       timestamp: new Date().toISOString(),
     };
-    showAddedResult();
-    showToast(
-      `${name} · ${translateText("Servant created successfully!")}`,
-      "success",
-    );
-    document.getElementById("newStudentName").value = "";
-    enqueueOnlineEventForSync(event)
+    const resultContainer = document.getElementById("addResult");
+    resultContainer.replaceChildren();
+    const status = document.createElement("p");
+    status.dataset.message = "savingServant";
+    status.textContent = translations[currentLang].savingServant;
+    resultContainer.appendChild(status);
+    await enqueueOnlineEventForSync(event)
       .then((result) => {
         if (result && result.success === false) {
           const message =
@@ -227,12 +244,32 @@ async function submitNewStudent() {
           return;
         }
         if (result && result.success) {
+          showToast(
+            `${name} · ${translateText("Servant created successfully!")}`,
+            "success",
+          );
           if (typeof refreshAttendanceContext === "function")
             refreshAttendanceContext();
           if (currentActiveViewId === "addView") showAddedResult(result);
           if (result.cardGenerationFailed) {
             showToast(translateText("card generation failed"), "info");
           }
+          if (result.whatsapp?.success) {
+            showToast(translations[currentLang].whatsAppQrSent, "success");
+          } else if (result.whatsapp) {
+            showToast(
+              result.whatsapp.message ||
+                translations[currentLang].whatsAppQrNotSent,
+              "error",
+            );
+          }
+        } else if (!result) {
+          const pendingStatus = document.querySelector("#addResult p");
+          if (pendingStatus) {
+            pendingStatus.dataset.message = "offlineAddQueued";
+            pendingStatus.textContent = translations[currentLang].offlineAddQueued;
+          }
+          showToast(translations[currentLang].offlineAddQueued, "info");
         }
       })
       .catch((error) => {
@@ -240,6 +277,12 @@ async function submitNewStudent() {
           "Could not save the new student for background sync.",
           error,
         );
+        const status = document.querySelector("#addResult p");
+        if (status) {
+          status.dataset.message = "offlineStorageError";
+          status.textContent = translations[currentLang].offlineStorageError;
+          status.style.color = "#ef4444";
+        }
         showToast(translations[currentLang].offlineStorageError, "error");
       });
   } catch (e) {
@@ -253,6 +296,87 @@ async function submitNewStudent() {
   } finally {
     submitButton.disabled = false;
     submitButton.removeAttribute("aria-busy");
+  }
+}
+
+async function sendCurrentQrCardWhatsApp() {
+  const phone = document.getElementById("whatsAppQrPhone").value.trim();
+  if (!activePreviewCard.id) {
+    showToast(translations[currentLang].whatsAppQrFailed, "error");
+    return;
+  }
+  if (!phone) {
+    showToast(translations[currentLang].phoneNumberMissing, "error");
+    document.getElementById("whatsAppQrPhone").focus();
+    return;
+  }
+  const button = document.querySelector(
+    "#cardPreviewView button[onclick='sendCurrentQrCardWhatsApp()']",
+  );
+  if (button.disabled) return;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    const result = await apiCall("send_whatsapp_qr", {
+      id: activePreviewCard.id,
+      phone,
+    });
+    if (!result?.success) {
+      throw new Error(
+        result?.message || translations[currentLang].whatsAppQrFailed,
+      );
+    }
+    activePreviewCard.phone = phone;
+    showToast(translations[currentLang].whatsAppQrSent, "success");
+  } catch (error) {
+    showToast(error.message || translations[currentLang].whatsAppQrFailed, "error");
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
+async function sendQrCardsToAllServants() {
+  if (
+    !confirm(translations[currentLang].confirmSendQrToAll)
+  ) return;
+  const button = document.querySelector(
+    "#cardShareView button[onclick='sendQrCardsToAllServants()']",
+  );
+  if (button.disabled) return;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  let offset = 0;
+  let sent = 0;
+  let failed = 0;
+  let skipped = 0;
+  try {
+    do {
+      const result = await apiCall("send_whatsapp_qr_all", { offset });
+      if (!result?.success) {
+        throw new Error(
+          result?.message || translations[currentLang].whatsAppQrFailed,
+        );
+      }
+      sent += Number(result.sent) || 0;
+      failed += Number(result.failed) || 0;
+      skipped += Number(result.skipped) || 0;
+      offset = Number(result.nextOffset) || 0;
+      if (result.complete) break;
+    } while (true);
+    showToast(
+      translations[currentLang].whatsAppBulkResult
+        .replace("{sent}", String(sent))
+        .replace("{failed}", String(failed))
+        .replace("{skipped}", String(skipped)),
+      failed ? "info" : "success",
+      9000,
+    );
+  } catch (error) {
+    showToast(error.message || translations[currentLang].whatsAppQrFailed, "error");
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
   }
 }
 
@@ -322,6 +446,9 @@ async function unlockAdminSettings() {
       password: pw,
     });
     hideLoader();
+    if (!res || res.success === false) {
+      throw new Error(res?.message || translations[currentLang].offlineSyncFailed);
+    }
     if (res && res.valid) {
       verifiedPassword = pw;
       document.getElementById("adminGatePassword").value = "";
@@ -339,14 +466,18 @@ async function unlockAdminSettings() {
     }
   } catch (e) {
     hideLoader();
-    showToast("Verification error", "error");
+    showToast(e.message || "Verification error", "error");
   }
 }
 
 async function loadAdminsData() {
   try {
     const applyResult = (res) => {
-      if (!res || !res.success || !Array.isArray(res.admins)) return;
+      if (!res || !res.success || !Array.isArray(res.admins)) {
+        throw new Error(
+          res?.message || translations[currentLang].offlineSyncFailed,
+        );
+      }
       const container = document.getElementById("adminsListContainer");
       container.replaceChildren();
       res.admins.forEach((admin) => {
@@ -383,7 +514,9 @@ async function loadAdminsData() {
     };
     const res = await apiCall("get_admins", {}, applyResult);
     applyResult(res);
-  } catch (e) {}
+  } catch (e) {
+    showToast(e.message || translations[currentLang].offlineSyncFailed, "error");
+  }
 }
 
 async function updateMyName() {
@@ -414,7 +547,7 @@ async function updateMyName() {
     }
   } catch (e) {
     hideLoader();
-    showToast("Connection error", "error");
+    showToast(e.message || "Connection error", "error");
   }
 }
 
@@ -443,7 +576,7 @@ async function addNewAdmin() {
     }
   } catch (e) {
     hideLoader();
-    showToast("Error", "error");
+    showToast(e.message || "Error", "error");
   }
 }
 
@@ -465,7 +598,7 @@ async function deleteAdmin(email) {
     }
   } catch (e) {
     hideLoader();
-    showToast("Error", "error");
+    showToast(e.message || "Error", "error");
   }
 }
 
@@ -506,10 +639,14 @@ async function saveAdminSettings() {
       } else {
         showToast(res.message || "Failed", "error");
       }
+    } else {
+      throw new Error(
+        currentSet?.message || translations[currentLang].offlineSyncFailed,
+      );
     }
   } catch (e) {
     hideLoader();
-    showToast("Error", "error");
+    showToast(e.message || "Error", "error");
   }
 }
 
@@ -525,6 +662,9 @@ async function unlockScheduleSettings() {
       password: pw,
     });
     hideLoader();
+    if (!res || res.success === false) {
+      throw new Error(res?.message || translations[currentLang].offlineSyncFailed);
+    }
     if (res && res.valid) {
       verifiedPassword = pw;
       document.getElementById("scheduleGatePassword").value = "";
@@ -537,14 +677,18 @@ async function unlockScheduleSettings() {
     }
   } catch (e) {
     hideLoader();
-    showToast("Verification error", "error");
+    showToast(e.message || "Verification error", "error");
   }
 }
 
 async function loadScheduleSettingsData() {
   try {
     const applySettings = (res) => {
-      if (!res || !res.success) return;
+      if (!res || !res.success || !res.settings) {
+        throw new Error(
+          res?.message || translations[currentLang].offlineSyncFailed,
+        );
+      }
       if (
         scheduleSettingsSnapshot !== null &&
         getScheduleSettingsValues() !== scheduleSettingsSnapshot
@@ -562,7 +706,9 @@ async function loadScheduleSettingsData() {
     };
     const res = await apiCall("get_settings", {}, applySettings);
     applySettings(res);
-  } catch (e) {}
+  } catch (e) {
+    showToast(e.message || translations[currentLang].offlineSyncFailed, "error");
+  }
 }
 
 async function saveScheduleSettings() {
@@ -590,7 +736,7 @@ async function saveScheduleSettings() {
     }
   } catch (e) {
     hideLoader();
-    showToast("Error", "error");
+    showToast(e.message || "Error", "error");
   }
 }
 

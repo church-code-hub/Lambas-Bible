@@ -33,7 +33,6 @@ Frontend/sw.js                  Service worker
 Frontend/Assets/icons/          App icons
 TestMode/Frontend/              Isolated in-app test shell staged at /test-mode/
 TestMode/Backend/Code.js        Test-only GAS clone; never the production API
-TestMode/Backend/TestModeConfig.gs Server-side Test Mode tester allowlist
 tests/backend-smoke.test.js     Backend rule tests with Apps Script mocks
 ```
 
@@ -62,13 +61,13 @@ Before provisioning the Pages variables, create and review a dedicated test
 GAS project, Google OAuth client, spreadsheet, Drive folders, Slides templates,
 and (if used) Firebase project. Follow [TestMode/README.md](./TestMode/README.md).
 The test GAS project/account must have no permission to production resources.
-Keep `TestMode/Backend/TestModeConfig.gs` allowlist empty until each tester has
-been approved, and configure the backend's required test-only properties and
-spreadsheet marker. The Test Mode server verifies each Google ID token and authorizes
-the normalized email against that allowlist on every API action. The test
-frontend has separate service-worker/IndexedDB caches and namespaced browser
-storage; offline startup does not grant authorization or display cached private
-test data.
+Add approved Test Mode users to the test spreadsheet's `Admins` sheet, and
+configure the backend's required test-only properties. The server verifies
+each Google ID token and authorizes the normalized email against that sheet on
+every API action. No spreadsheet marker or Test Mode email config script is
+required. The test frontend has separate service-worker/IndexedDB caches and
+namespaced browser storage; offline startup does not grant authorization or
+display cached private test data.
 
 These source/workflow changes do not publish or deploy anything. Do not copy
 the test backend into `Backend/Code.js` or point it at production resources.
