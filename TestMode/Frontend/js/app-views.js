@@ -2738,16 +2738,73 @@ async function loadAttendanceTrends() {
 
 function renderAttendanceTrends(trends) {
   const container = document.getElementById("attendanceTrendsResults");
+  const summaryContainer = document.getElementById("attendanceTrendSummary");
   if (!trends.length) {
     const empty = document.createElement("p");
     empty.className = "report-note";
     empty.textContent = translations[currentLang].attendanceTrendNoData;
     container.replaceChildren(empty);
+    summaryContainer.replaceChildren();
     return;
   }
+  const summary = getAttendanceTrendSummary(trends);
+  const summaryGrid = document.createElement("dl");
+  summaryGrid.className = "attendance-trend-summary-grid";
+  const latestDate = formatAttendanceDateOption(
+    summary.latest.date,
+    localDateInputValue(new Date()),
+  );
+  const changeText =
+    summary.changePoints === null
+      ? translations[currentLang].attendanceTrendNoComparison
+      : translations[currentLang].attendanceTrendChangeValue.replace(
+          "{change}",
+          `${summary.changePoints > 0 ? "+" : ""}${summary.changePoints}`,
+        );
+  [
+    {
+      label: translations[currentLang].attendanceTrendSummaryOverall,
+      value: `${summary.overallRate}%`,
+      note: "",
+    },
+    {
+      label: translations[currentLang].attendanceTrendSummaryLatest,
+      value: `${summary.latest.attendanceRate}%`,
+      note: latestDate,
+    },
+    {
+      label: translations[currentLang].attendanceTrendSummaryChange,
+      value: changeText,
+      note: "",
+      isTextValue: summary.changePoints === null,
+    },
+    {
+      label: translations[currentLang].attendanceTrendSummaryLate,
+      value: new Intl.NumberFormat(currentLang).format(summary.lateTotal),
+      note: "",
+    },
+  ].forEach((metric) => {
+    const item = document.createElement("div");
+    item.className = "attendance-trend-metric";
+    const label = document.createElement("dt");
+    label.textContent = metric.label;
+    const value = document.createElement("dd");
+    value.textContent = metric.value;
+    if (metric.isTextValue) value.classList.add("is-text-value");
+    item.append(label, value);
+    if (metric.note) {
+      const note = document.createElement("span");
+      note.className = "attendance-trend-metric-note";
+      note.textContent = metric.note;
+      item.appendChild(note);
+    }
+    summaryGrid.appendChild(item);
+  });
+  summaryContainer.replaceChildren(summaryGrid);
+
   const list = document.createElement("div");
   list.className = "attendance-trend-list";
-  trends.forEach((trend) => {
+  summary.ordered.forEach((trend) => {
     const item = document.createElement("article");
     item.className = "attendance-trend-item";
     const date = document.createElement("strong");
@@ -2764,14 +2821,65 @@ function renderAttendanceTrends(trends) {
     const rate = document.createElement("strong");
     rate.className = "attendance-trend-rate";
     rate.textContent = `${trend.attendanceRate}%`;
-    rate.setAttribute(
+    const meter = document.createElement("div");
+    meter.className = "attendance-trend-meter";
+    meter.setAttribute("role", "meter");
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", "100");
+    meter.setAttribute("aria-valuenow", String(trend.attendanceRate));
+    meter.setAttribute(
       "aria-label",
-      `${translations[currentLang].attendanceTrendRateLabel}: ${trend.attendanceRate}%`,
+      translations[currentLang].attendanceTrendRateMeterLabel
+        .replace("{date}", date.textContent)
+        .replace("{rate}", String(trend.attendanceRate)),
     );
-    item.append(date, stats, rate);
+    const meterFill = document.createElement("span");
+    meterFill.className = "attendance-trend-meter-fill";
+    meterFill.style.width = `${trend.attendanceRate}%`;
+    meter.appendChild(meterFill);
+    item.append(date, stats, meter, rate);
     list.appendChild(item);
   });
   container.replaceChildren(list);
+}
+
+function getAttendanceTrendSummary(trends) {
+  const ordered = trends.slice().sort((left, right) =>
+    String(left.date).localeCompare(String(right.date)),
+  );
+  const valid = ordered.every((trend) => {
+    const counts = [trend.attended, trend.absent, trend.delayed, trend.total];
+    return (
+      /^\d{4}-\d{2}-\d{2}$/.test(String(trend.date)) &&
+      counts.every((count) => Number.isInteger(count) && count >= 0) &&
+      trend.attended + trend.absent === trend.total &&
+      trend.delayed <= trend.attended &&
+      Number.isInteger(trend.attendanceRate) &&
+      trend.attendanceRate >= 0 &&
+      trend.attendanceRate <= 100
+    );
+  });
+  if (!valid) {
+    throw new Error(translations[currentLang].attendanceTrendInvalidData);
+  }
+  const totalSlots = ordered.reduce((total, trend) => total + trend.total, 0);
+  const totalAttended = ordered.reduce(
+    (total, trend) => total + trend.attended,
+    0,
+  );
+  return {
+    ordered,
+    latest: ordered[ordered.length - 1],
+    overallRate: totalSlots
+      ? Math.round((totalAttended * 100) / totalSlots)
+      : 0,
+    changePoints:
+      ordered.length > 1
+        ? ordered[ordered.length - 1].attendanceRate -
+          ordered[0].attendanceRate
+        : null,
+    lateTotal: ordered.reduce((total, trend) => total + trend.delayed, 0),
+  };
 }
 
 function startAttendanceSearchAgain() {

@@ -842,6 +842,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sync-progress-flight {
+    transition: none !important;
+  }
+  .sync-progress-flight.is-moving {
+    transform: none !important;
+  }
+  .sync-progress-item.is-syncing {
+    animation: none !important;
+  }
   .scan-camera-placeholder:not([hidden]),
   .scan-processing-overlay:not([hidden]),
   #scanView .payment-scan-result:not([hidden]),
@@ -851,5 +860,88 @@
   .scan-processing-spinner::before,
   .scan-processing-spinner::after {
     animation: none !important;
+  }
+}
+
+#dashboardView {
+  width: min(1440px, 100%);
+  min-height: calc(100dvh - var(--app-bar-height) - 48px);
+  justify-content: flex-start;
+  padding-block: clamp(24px, 5vh, 58px);
+}
+
+.dashboard-welcome {
+  align-items: flex-start;
+  max-width: 760px;
+  margin-inline: 0;
+  text-align: start;
+}
+
+.dashboard-welcome-kicker {
+  gap: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.dashboard-welcome-kicker::before,
+.dashboard-welcome-kicker::after {
+  display: none;
+}
+
+.dashboard-welcome h1 {
+  justify-content: flex-start;
+  letter-spacing: -0.025em;
+}
+
+.dashboard-welcome h1 #dashboardWelcomeName {
+  text-shadow: none;
+}
+
+.dashboard-welcome-copy {
+  max-width: 48ch;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.dashboard-heading-actions {
+  justify-content: flex-start;
+}
+
+.dashboard-actions-grid {
+  width: 100%;
+  max-width: 1180px;
+}
+
+.dashboard-actions-grid .tile {
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-solid) 76%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+}
+
+.dashboard-actions-grid .tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.17);
+}
+
+.dashboard-actions-grid .tile:focus-visible {
+  outline: 3px solid var(--accent-gold);
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  #dashboardView {
+    min-height: calc(100dvh - var(--app-bar-height) - 28px);
+    padding-block: 22px;
+  }
+
+  .dashboard-welcome {
+    margin-bottom: 20px;
+  }
+
+  .dashboard-welcome-copy {
+    font-size: 14px;
   }
 }

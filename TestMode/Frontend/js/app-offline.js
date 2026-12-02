@@ -827,18 +827,26 @@ function offlineEventDescription(event) {
   return `${translations[currentLang].offlineEventScan}: ${person}`;
 }
 
+function offlineEventBelongsToAccount(event, accountEmail) {
+  return (
+    String(event?.queuedBy || "").toLowerCase().trim() ===
+    String(accountEmail || "").toLowerCase().trim()
+  );
+}
+
 function getOfflineSyncBatch(events, targetEventId, groupType, accountEmail) {
   if (targetEventId) {
     const target = events.find((event) => event.eventId === targetEventId);
     return target &&
-      target.queuedBy === accountEmail &&
+      offlineEventBelongsToAccount(target, accountEmail) &&
+      target.status !== "complete" &&
       target.syncMode !== "online"
       ? [target]
       : null;
   }
   const eligibleEvents = events.filter(
     (event) =>
-      event.queuedBy === accountEmail &&
+      offlineEventBelongsToAccount(event, accountEmail) &&
       event.status !== "complete" &&
       event.syncMode !== "online",
   );
@@ -888,9 +896,12 @@ async function syncOfflineQueue(
       : groupType
         ? events.filter(
             (event) =>
-              event.queuedBy === currentUser.email && event.type === groupType,
+              offlineEventBelongsToAccount(event, currentUser.email) &&
+              event.type === groupType,
           )
-        : events.filter((event) => event.queuedBy === currentUser.email);
+        : events.filter((event) =>
+            offlineEventBelongsToAccount(event, currentUser.email),
+          );
     progress = showProgress ? createOfflineSyncProgress(progressEvents) : null;
     while (events.length && navigator.onLine && currentUser && googleIdToken) {
       const batch = getOfflineSyncBatch(
@@ -1134,7 +1145,9 @@ async function renderOfflineQueue() {
       groupSync.dataset.onlineOnly = "";
       groupSync.textContent = translations[currentLang].offlineSyncGroup;
       groupSync.disabled =
-        !groupEvents.some((event) => event.queuedBy === currentUser?.email) ||
+        !groupEvents.some((event) =>
+          offlineEventBelongsToAccount(event, currentUser?.email),
+        ) ||
         isSyncingOfflineQueue;
       groupSync.addEventListener("click", () =>
         syncOfflineQueue("", true, type),
@@ -1180,7 +1193,8 @@ async function renderOfflineQueue() {
           ? translations[currentLang].offlineRetry
           : translations[currentLang].offlineSyncEvent;
         retryButton.disabled =
-          event.queuedBy !== currentUser?.email || isSyncingOfflineQueue;
+          !offlineEventBelongsToAccount(event, currentUser?.email) ||
+          isSyncingOfflineQueue;
         retryButton.addEventListener("click", () => {
           actionMenu.open = false;
           runButtonAction(retryButton, () => syncOfflineQueue(event.eventId, true));

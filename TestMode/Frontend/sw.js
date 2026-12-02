@@ -1,8 +1,8 @@
-const CACHE_NAME = "lambas-test-mode-shell-v15";
+const CACHE_NAME = "lambas-test-mode-shell-v17";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./css/styles.css?v=91",
+  "./css/styles.css?v=92",
   "./css/01-foundation.css",
   "./css/02-app-chrome.css",
   "./css/03-feedback.css",
@@ -14,10 +14,10 @@ const APP_SHELL = [
   "./css/09-sync-progress.css",
   "./js/app-state.js?v=83",
   "./js/storage-namespace.js",
-  "./js/app-i18n.js?v=93",
+  "./js/app-i18n.js?v=94",
   "./js/app-core.js?v=81",
-  "./js/app-offline.js?v=79",
-  "./js/app-views.js?v=93",
+  "./js/app-offline.js?v=80",
+  "./js/app-views.js?v=94",
   "./js/app-individual.js?v=2",
   "./js/app-auth.js?v=85",
   "./js/app-scanner-search.js?v=80",
@@ -237,7 +237,12 @@ async function syncPendingEvents() {
       return;
     }
     const pendingEvents = events
-      .filter((event) => event.queuedBy === credentials.email && event.status !== "complete")
+      .filter(
+        (event) =>
+          String(event.queuedBy || "").toLowerCase().trim() ===
+            String(credentials.email || "").toLowerCase().trim() &&
+          event.status !== "complete",
+      )
       .sort((left, right) => left.timestamp.localeCompare(right.timestamp));
     const accessResponse = await fetch(credentials.apiUrl, {
       method: "POST",
@@ -293,8 +298,16 @@ async function syncPendingEvents() {
     }
     const remaining = await new Promise((resolve, reject) => {
       const transaction = database.transaction("events", "readonly");
-      const request = transaction.objectStore("events").count();
-      request.onsuccess = () => resolve(request.result);
+      const request = transaction.objectStore("events").getAll();
+      request.onsuccess = () =>
+        resolve(
+          request.result.filter(
+            (event) =>
+              event.status !== "complete" &&
+              String(event.queuedBy || "").toLowerCase().trim() ===
+                String(credentials.email || "").toLowerCase().trim(),
+          ).length,
+        );
       request.onerror = () => reject(request.error || new Error("Could not count pending events"));
     });
     if (!remaining) {

@@ -402,7 +402,7 @@
 
 .attendance-trend-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(104px, auto) minmax(0, 1.6fr) minmax(72px, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 11px 12px;
@@ -415,6 +415,100 @@
 .attendance-trend-item > strong,
 .attendance-trend-rate {
   color: var(--text-main);
+}
+
+.attendance-trend-summary {
+  margin-block: 4px 16px;
+}
+
+.attendance-trend-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.attendance-trend-metric {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-solid) 72%, transparent);
+}
+
+.attendance-trend-metric dt {
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.attendance-trend-metric dd {
+  margin: 7px 0 0;
+  color: var(--text-main);
+  font-size: clamp(20px, 2.4vw, 28px);
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.attendance-trend-metric dd.is-text-value {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.attendance-trend-metric-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.attendance-trend-meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-sub) 20%, transparent);
+}
+
+.attendance-trend-meter-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-gold);
+  transition: width 180ms ease-out;
+}
+
+@media (max-width: 680px) {
+  .attendance-trend-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .attendance-trend-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .attendance-trend-item > strong:first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .attendance-trend-rate {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+  }
+
+  .attendance-trend-item > span:not(.attendance-trend-rate),
+  .attendance-trend-meter {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attendance-trend-meter-fill {
+    transition: none;
+  }
 }
 
 .report-tabs {

@@ -26,6 +26,10 @@ const styles = fs.readFileSync(
   path.join(frontend, "css", "03-feedback.css"),
   "utf8",
 );
+const syncProgressStyles = fs.readFileSync(
+  path.join(frontend, "css", "09-sync-progress.css"),
+  "utf8",
+);
 const foundationStyles = fs.readFileSync(
   path.join(frontend, "css", "01-foundation.css"),
   "utf8",
@@ -191,6 +195,161 @@ test("connectivity banner distinguishes offline from an unreachable app backend"
   assert.match(core, /backendReachabilityState = false/);
   assert.match(core, /backendReachabilityState = true/);
   assert.match(core, /!navigator\.onLine \|\| backendReachabilityState === false/);
+});
+
+test("Test Mode sync accepts queued actions with normalized account email", () => {
+  const accountMatcher = offline.match(
+    /function offlineEventBelongsToAccount\(event, accountEmail\) \{[\s\S]*?\n\}/,
+  )?.[0];
+  const batchSelector = offline.match(
+    /function getOfflineSyncBatch\(events, targetEventId, groupType, accountEmail\) \{[\s\S]*?\n\}/,
+  )?.[0];
+  assert.ok(accountMatcher, "offline queue account matching should be available");
+  assert.ok(batchSelector, "offline sync batching should be available");
+  const context = vm.createContext({});
+  vm.runInContext(`${accountMatcher}\n${batchSelector}`, context);
+
+  const queue = [
+    {
+      eventId: "mixed-case-event",
+      queuedBy: " Tester@Example.com ",
+      type: "scan",
+      status: "pending",
+      syncMode: "offline",
+    },
+    {
+      eventId: "completed-event",
+      queuedBy: "tester@example.com",
+      type: "scan",
+      status: "complete",
+      syncMode: "offline",
+    },
+    {
+      eventId: "other-account-event",
+      queuedBy: "other@example.com",
+      type: "scan",
+      status: "pending",
+      syncMode: "offline",
+    },
+  ];
+
+  assert.deepEqual(
+    Array.from(
+      context.getOfflineSyncBatch(queue, "", "", "tester@example.com"),
+      (event) => event.eventId,
+    ),
+    ["mixed-case-event"],
+  );
+  assert.equal(
+    context.getOfflineSyncBatch(
+      queue,
+      "completed-event",
+      "",
+      "tester@example.com",
+    ),
+    null,
+  );
+  assert.equal(
+    context.getOfflineSyncBatch(
+      queue,
+      "other-account-event",
+      "",
+      "tester@example.com",
+    ),
+    null,
+  );
+  assert.match(
+    offline,
+    /groupSync\.disabled =\s*!groupEvents\.some\(\(event\) =>\s*offlineEventBelongsToAccount\(event, currentUser\?\.email\)/,
+  );
+  assert.match(
+    offline,
+    /retryButton\.disabled =\s*!offlineEventBelongsToAccount\(event, currentUser\?\.email\)/,
+  );
+});
+
+test("Test Mode sync progress respects reduced-motion preferences", () => {
+  const reducedMotionRules = syncProgressStyles.match(
+    /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/,
+  )?.[1];
+  assert.ok(reducedMotionRules, "sync progress should define reduced-motion rules");
+  assert.match(
+    reducedMotionRules,
+    /\.sync-progress-flight\s*\{[^}]*transition:\s*none\s*!important/,
+  );
+  assert.match(
+    reducedMotionRules,
+    /\.sync-progress-flight\.is-moving\s*\{[^}]*transform:\s*none\s*!important/,
+  );
+  assert.match(
+    reducedMotionRules,
+    /\.sync-progress-item\.is-syncing\s*\{[^}]*animation:\s*none\s*!important/,
+  );
+});
+
+test("attendance trends summarize meetings and reject inconsistent metrics", () => {
+  const summaryFunction = views.match(
+    /function getAttendanceTrendSummary\(trends\) \{[\s\S]*?\n\}/,
+  )?.[0];
+  assert.ok(summaryFunction, "attendance summary calculation should be available");
+  const context = vm.createContext({
+    translations: {
+      en: { attendanceTrendInvalidData: "Invalid attendance trend data." },
+    },
+    currentLang: "en",
+  });
+  vm.runInContext(summaryFunction, context);
+
+  const result = context.getAttendanceTrendSummary([
+    {
+      date: "2026-03-08",
+      attended: 6,
+      absent: 4,
+      delayed: 2,
+      total: 10,
+      attendanceRate: 60,
+    },
+    {
+      date: "2026-03-01",
+      attended: 8,
+      absent: 2,
+      delayed: 1,
+      total: 10,
+      attendanceRate: 80,
+    },
+  ]);
+  assert.equal(result.overallRate, 70);
+  assert.equal(result.latest.date, "2026-03-08");
+  assert.equal(result.changePoints, -20);
+  assert.equal(result.lateTotal, 3);
+
+  const singleMeeting = context.getAttendanceTrendSummary([
+    {
+      date: "2026-03-08",
+      attended: 0,
+      absent: 0,
+      delayed: 0,
+      total: 0,
+      attendanceRate: 0,
+    },
+  ]);
+  assert.equal(singleMeeting.overallRate, 0);
+  assert.equal(singleMeeting.changePoints, null);
+
+  assert.throws(
+    () =>
+      context.getAttendanceTrendSummary([
+        {
+          date: "2026-03-08",
+          attended: 8,
+          absent: 1,
+          delayed: 2,
+          total: 10,
+          attendanceRate: 80,
+        },
+      ]),
+    /Invalid attendance trend data/,
+  );
 });
 
 test("startup dismisses after initialization instead of using a fixed wait", () => {

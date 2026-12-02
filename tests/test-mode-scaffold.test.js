@@ -943,11 +943,15 @@ test("test clone is visibly marked, has same-origin return, and no entry action"
   assert.match(auth, /const clearStores = \["roster", "apiCache"\]/);
   assert.match(state, /LAMBAS_TEST_STORAGE_READY/);
   assert.match(appOffline, /lambas-test-mode-attendance-offline-v1/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v15/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v17/);
   assert.doesNotMatch(serviceWorker, /lambas-attendance-offline/);
   assert.match(serviceWorker, /action: "check_test_access"/);
   assert.match(appOffline, /testModeSessionToken:\s*testModeSyncSessionToken/);
   assert.match(serviceWorker, /testModeSessionToken:\s*credentials\.testModeSessionToken/);
+  assert.match(
+    serviceWorker,
+    /String\(event\.queuedBy \|\| ""\)\.toLowerCase\(\)\.trim\(\)\s*===\s*String\(credentials\.email \|\| ""\)\.toLowerCase\(\)\.trim\(\)/,
+  );
   assert.match(productionServiceWorker, /requestUrl\.pathname\.startsWith\(testModePath\)/);
 });
 
@@ -1137,7 +1141,7 @@ test("Test Mode Theme Studio offers palettes, styles, system mode and isolated p
   assert.match(foundation, /data-palette="emerald"\]\[data-theme="light"/);
   assert.match(foundation, /data-palette="pearl"\]\[data-theme="dark"/);
   assert.match(foundation, /data-palette="royal"\]\[data-theme="light"/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v15/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v17/);
 });
 
 test("Test Mode dashboard has one edit mode with drag and border resize", () => {

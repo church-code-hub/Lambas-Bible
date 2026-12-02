@@ -190,7 +190,12 @@ password itself is never returned to the client or stored in browser storage.
 
 The attendee profile in Test Mode also shows an attendance percentage chart
 with folded detailed records. Its exports use the existing server-side XLSX
-report path and a local PNG chart export.
+report path and a local PNG chart export. Attendance Trends summarizes the
+selected meetings with an overall attendance rate, the change from the first
+to the latest meeting, and total late check-ins; each meeting also has an
+accessible visual rate indicator. These figures use the existing Test Mode
+attendance-trends API and current roster denominator, and do not represent a
+unique-person count across meetings.
 
 ## Branding and dashboard customization
 
