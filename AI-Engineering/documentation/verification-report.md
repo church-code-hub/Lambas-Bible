@@ -1,10 +1,12 @@
 # Engineering Environment Verification Report
 
+This is a historical verification snapshot. The current skill inventory and routing guidance are maintained in `inventory.md` and `skill-routing.md`.
+
 ## Verification completed
 - Existing project instructions and native Copilot configuration were inspected before changes.
 - The existing Orchestrator, Builder, Tester, Reviewer, and feature-workflow configurations were preserved.
 - Eleven native agent profiles are present, including the newly required specialized roles.
-- Eighteen required project skills are present under `.github/skills/`.
+- Eighteen required project skills were present under `.github/skills/` at the time of this earlier verification.
 - Agent and skill Markdown frontmatter uses the repository's native `name` and `description` format.
 - Production/Test Mode separation and protected QR functionality are documented in global instructions.
 - No application source, deployment configuration, or production data was modified.

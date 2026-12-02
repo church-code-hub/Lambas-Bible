@@ -47,7 +47,7 @@
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#0d1b2a" />
     <link rel="apple-touch-icon" href="Assets/icons/icon-192.png" />
-    <link rel="stylesheet" href="./css/styles.css?v=92" />
+    <link rel="stylesheet" href="./css/styles.css?v=93" />
   </head>
   <body data-theme="dark">
     <div class="ambient-blobs" aria-hidden="true">
@@ -441,8 +441,7 @@
           <summary data-i18n="moreSettings">More settings</summary>
           <section class="app-preference-group" aria-labelledby="whatsAppTemplateTitle">
             <h3 id="whatsAppTemplateTitle" data-i18n="whatsAppTemplateTitle">WhatsApp message</h3>
-            <p class="report-note" data-i18n="whatsAppAutomationDisabled">Automatic WhatsApp messages are disabled in this test build.</p>
-            <p id="whatsAppAutomationStatus" class="report-note" role="status" aria-live="polite"></p>
+            <p class="report-note" data-i18n="whatsAppLocalShareNote">These text fragments are used for QR sharing from this device. Cloud API settings are shown in the WhatsApp inbox.</p>
             <label for="whatsAppMessagePrefix" data-i18n="whatsAppPrefix">Text before the name</label>
             <textarea id="whatsAppMessagePrefix" rows="3" maxlength="500"></textarea>
             <label for="whatsAppMessageSuffix" data-i18n="whatsAppSuffix">Text after the name</label>
@@ -573,13 +572,6 @@
           <button class="btn secondary" type="button" onclick="applyBirthdayDateFilter()" data-i18n="birthdayApplyFilter">Show dates</button>
           <button class="btn tertiary" type="button" onclick="resetBirthdayDateFilter()" data-i18n="birthdayResetFilter">This week</button>
         </div>
-        <details class="whatsapp-automation-controls">
-          <summary id="whatsAppAutomationTitle" data-i18n="whatsAppAutomationTitle">WhatsApp Business automation</summary>
-          <p class="report-note" data-i18n="whatsAppAutomationDisabled">Automatic WhatsApp messages are disabled in this test build.</p>
-          <div class="whatsapp-campaign-actions">
-            <button class="btn secondary" type="button" disabled aria-disabled="true" data-i18n="whatsAppBirthdayCampaign">Birthday congratulations</button>
-          </div>
-        </details>
         <div id="birthdayResults" class="report-list" aria-live="polite"></div>
       </div>
 
@@ -673,11 +665,6 @@
 
       <div id="currentAttendeesView" style="display: none">
         <h2 data-i18n="currentAttendeesTitle">الحضور الحالي</h2>
-        <details class="whatsapp-automation-controls">
-          <summary data-i18n="whatsAppAutomationTitle">WhatsApp Business automation</summary>
-          <p class="report-note" data-i18n="whatsAppAutomationDisabled">Automatic WhatsApp messages are disabled in this test build.</p>
-          <button class="btn secondary" type="button" disabled aria-disabled="true" data-i18n="whatsAppCheckoutCampaign">Checkout everyone</button>
-        </details>
         <button id="refreshCurrentAttendeesButton" class="btn secondary" type="button" data-online-only onclick="updateCurrentAttendees()" data-i18n="refreshCurrentAttendees">
           تحديث الحضور
         </button>
@@ -1206,15 +1193,69 @@
       </div>
 
       <div id="whatsAppView" style="display: none">
-        <h2>
-          <i class="fa-brands fa-whatsapp"></i>
-          <span data-i18n="whatsAppInboxTitle">WhatsApp messages</span>
-        </h2>
-        <button class="btn secondary" type="button" data-online-only onclick="loadWhatsAppMessages()">
-          <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-          <span data-i18n="refreshWhatsAppMessages">Refresh messages</span>
-        </button>
-        <div id="whatsAppMessages" class="report-list" aria-live="polite"></div>
+        <header class="whatsapp-page-header">
+          <div>
+            <h2>
+              <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+              <span data-i18n="whatsAppInboxTitle">WhatsApp messages</span>
+            </h2>
+            <p id="whatsAppAutomationStatus" class="report-note" role="status" aria-live="polite"></p>
+          </div>
+          <button id="refreshWhatsAppMessagesButton" class="btn secondary" type="button" data-online-only>
+            <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+            <span data-i18n="refreshWhatsAppMessages">Refresh messages</span>
+          </button>
+        </header>
+        <details class="whatsapp-connection-details">
+          <summary data-i18n="whatsAppConnectionInfo">Connection and setup status</summary>
+          <dl id="whatsAppConnectionStatus" class="whatsapp-status-grid"></dl>
+          <p class="report-note" data-i18n="whatsAppCredentialSafety">Credentials are stored only in the isolated Test Mode Apps Script project and are never shown here.</p>
+        </details>
+        <section id="whatsAppCampaigns" class="whatsapp-campaigns" aria-labelledby="whatsAppCampaignsTitle">
+          <h3 id="whatsAppCampaignsTitle" data-i18n="whatsAppCampaigns">Campaigns</h3>
+          <div class="whatsapp-campaign-actions">
+            <button id="whatsAppBirthdayCampaignButton" class="btn secondary" type="button" disabled data-online-only data-i18n="whatsAppBirthdayCampaign" data-i18n-title="whatsAppAutomationDisabled">Birthday congratulations</button>
+            <button id="whatsAppCheckoutCampaignButton" class="btn secondary" type="button" disabled data-online-only data-i18n="whatsAppCheckoutCampaign" data-i18n-title="whatsAppCheckoutCampaignUnavailable">Checkout everyone</button>
+            <button id="whatsAppQrCampaignButton" class="btn secondary" type="button" disabled data-online-only data-i18n="whatsAppQrCampaign">Send unsent QR messages</button>
+          </div>
+          <p class="report-note" data-i18n="whatsAppCheckoutCampaignUnavailable">The bulk checkout campaign is not available yet.</p>
+          <p id="whatsAppCampaignStatus" class="report-note" role="status" aria-live="polite"></p>
+        </section>
+        <section id="whatsAppInboxLayout" class="whatsapp-inbox" aria-label="WhatsApp inbox" data-i18n-aria-label="whatsAppInboxLabel">
+          <aside class="whatsapp-conversation-panel" aria-label="Conversations" data-i18n-aria-label="whatsAppConversationsLabel">
+            <label for="whatsAppSearch" data-i18n="whatsAppSearchLabel">Search conversations</label>
+            <input id="whatsAppSearch" type="search" autocomplete="off" data-i18n-placeholder="whatsAppSearchPlaceholder" placeholder="Search name or phone" />
+            <div class="whatsapp-conversation-filters" role="group" aria-label="Conversation filters" data-i18n-aria-label="whatsAppFiltersLabel">
+              <button type="button" class="btn tertiary is-active" data-whatsapp-filter="all" aria-pressed="true" data-i18n="whatsAppFilterAll">All</button>
+              <button type="button" class="btn tertiary" data-whatsapp-filter="unread" aria-pressed="false" data-i18n="whatsAppFilterUnread">Unread</button>
+            </div>
+            <div id="whatsAppConversations" class="whatsapp-conversations" aria-live="off"></div>
+          </aside>
+          <section id="whatsAppConversationPanel" class="whatsapp-thread-panel" aria-label="Conversation" data-i18n-aria-label="whatsAppConversationLabel">
+            <header class="whatsapp-thread-header">
+              <button id="whatsAppBackToConversations" class="btn tertiary whatsapp-mobile-back" type="button" data-i18n="backBtn">Back</button>
+              <div>
+                <h3 id="whatsAppActiveContact" data-i18n="whatsAppSelectConversation">Select a conversation</h3>
+                <p id="whatsAppActivePhone" class="report-note"></p>
+              </div>
+              <span id="whatsAppActiveWindow" class="whatsapp-window-status" role="status"></span>
+            </header>
+            <div id="whatsAppMessages" class="whatsapp-thread-messages" aria-live="off"></div>
+            <p id="whatsAppConversationError" class="whatsapp-error" role="alert" hidden></p>
+            <form id="whatsAppReplyForm" class="whatsapp-reply-composer">
+              <label class="sr-only" for="whatsAppReplyInput" data-i18n="whatsAppReplyPlaceholder">Write a reply...</label>
+              <textarea id="whatsAppReplyInput" maxlength="4096" rows="2" required disabled data-i18n-placeholder="whatsAppReplyPlaceholder" placeholder="Write a reply..."></textarea>
+              <label id="whatsAppTemplateParametersLabel" for="whatsAppTemplateParameters" data-i18n="whatsAppTemplateParameters" hidden>Template parameters, one per line</label>
+              <textarea id="whatsAppTemplateParameters" maxlength="10240" rows="3" disabled data-i18n-placeholder="whatsAppTemplateParametersPlaceholder" placeholder="One template parameter per line" hidden></textarea>
+              <div class="whatsapp-composer-actions">
+                <select id="whatsAppTemplateSelect" hidden disabled aria-label="Approved message template" data-i18n-aria-label="whatsAppTemplateLabel"></select>
+                <button id="whatsAppSendTemplateButton" class="btn secondary" type="button" hidden disabled data-i18n="whatsAppSendTemplate">Send approved template</button>
+                <button id="whatsAppSendButton" class="btn" type="submit" disabled data-i18n="whatsAppReply">Send reply</button>
+              </div>
+            </form>
+          </section>
+        </section>
+        <p id="whatsAppLiveStatus" class="sr-only" role="status" aria-live="polite"></p>
       </div>
 
       <!-- 5. Admin Settings View -->
@@ -1525,13 +1566,14 @@
     </div>
 
   <script src="./js/app-state.js?v=83"></script>
-  <script src="./js/app-i18n.js?v=94"></script>
-  <script src="./js/app-core.js?v=81"></script>
+  <script src="./js/app-i18n.js?v=95"></script>
+  <script src="./js/app-core.js?v=82"></script>
   <script src="./js/app-offline.js?v=80"></script>
   <script src="./js/app-views.js?v=94"></script>
   <script src="./js/app-individual.js?v=2"></script>
-  <script src="./js/app-auth.js?v=85"></script>
+  <script src="./js/app-auth.js?v=86"></script>
   <script src="./js/app-scanner-search.js?v=80"></script>
   <script src="./js/app-cards-admin.js?v=78"></script>
+  <script src="./js/app-whatsapp.js?v=1"></script>
   </body>
 </html>

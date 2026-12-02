@@ -1,6 +1,7 @@
 ---
 name: frontend-design
-description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
+name: frontend-design
+description: Use when creating or substantially redesigning Lambas Bible HTML/CSS/Vanilla JavaScript interfaces; sets visual direction and avoids generic templates, not for isolated styling bug fixes.
 license: Complete terms in LICENSE.txt
 ---
 

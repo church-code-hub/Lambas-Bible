@@ -86,7 +86,7 @@ function createBackendContext({
     TEST_QR_SECRET_KEY: "test-only-secret",
     TEST_MODE_PASSWORD: "test-password-only-for-tests",
     TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES:
-      '{"qr_unsent":"qr-template","checkout_all":"checkout-template","birthday":"approved-test-template"}',
+      '{"qr_unsent":"qr_template","checkout_all":"checkout_template","birthday":"approved_test_template"}',
   };
   const openedSpreadsheetIds = [];
   const testModeSessions = new Map();
@@ -509,7 +509,7 @@ test("Test Mode password verification rate-limits repeated failures", () => {
   assert.equal(attemptCacheEntry[1], 900);
 });
 
-test("WhatsApp scaffold is disabled and enforces explicit consent", () => {
+test("WhatsApp reports incomplete Test Mode setup and enforces explicit consent", () => {
   const context = createBackendContext();
   const status = post(
     context,
@@ -521,15 +521,26 @@ test("WhatsApp scaffold is disabled and enforces explicit consent", () => {
   assert.equal(status.sendingEnabled, false);
   assert.equal(status.schedulingEnabled, false);
   assert.equal(status.providerImplemented, false);
+  assert.ok(status.missingProperties.includes("TEST_WHATSAPP_ACCESS_TOKEN"));
 
+  const unconsentedContext = createBackendContext({
+    whatsappConsentRows: [
+      ["Person ID", "Opted In"],
+      ["7", false],
+    ],
+    whatsappRosterRows: [
+      ["ID", "Name", "Birthdate", "Phone", "Drive Link", "Status"],
+      ["7", "Test Person", "", "+15555550100", "", "Active"],
+    ],
+  });
   const rejected = post(
-    context,
+    unconsentedContext,
     "validate_whatsapp_automation_intent",
     "test-token",
     {
       type: "birthday",
       personId: "7",
-      templateName: "approved-test-template",
+      templateName: "approved_test_template",
       idempotencyKey: "birthday:7:2026",
       optedIn: false,
     },
@@ -553,14 +564,13 @@ test("WhatsApp scaffold is disabled and enforces explicit consent", () => {
     {
       type: "birthday",
       personId: "7",
-      templateName: "approved-test-template",
+      templateName: "approved_test_template",
       idempotencyKey: "birthday:7:2026",
       optedIn: true,
     },
   );
   assert.equal(notSent.success, false);
-  assert.equal(notSent.code, "WHATSAPP_PROVIDER_NOT_IMPLEMENTED");
-  assert.match(backendSource, /WHATSAPP_PROVIDER_NOT_IMPLEMENTED/);
+  assert.equal(notSent.code, "WHATSAPP_RECIPIENT_NOT_ALLOWED");
 });
 
 test("spreadsheet access is test-only and all sensitive properties require TEST_ names", () => {
@@ -943,7 +953,7 @@ test("test clone is visibly marked, has same-origin return, and no entry action"
   assert.match(auth, /const clearStores = \["roster", "apiCache"\]/);
   assert.match(state, /LAMBAS_TEST_STORAGE_READY/);
   assert.match(appOffline, /lambas-test-mode-attendance-offline-v1/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v17/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v18/);
   assert.doesNotMatch(serviceWorker, /lambas-attendance-offline/);
   assert.match(serviceWorker, /action: "check_test_access"/);
   assert.match(appOffline, /testModeSessionToken:\s*testModeSyncSessionToken/);
@@ -1141,7 +1151,7 @@ test("Test Mode Theme Studio offers palettes, styles, system mode and isolated p
   assert.match(foundation, /data-palette="emerald"\]\[data-theme="light"/);
   assert.match(foundation, /data-palette="pearl"\]\[data-theme="dark"/);
   assert.match(foundation, /data-palette="royal"\]\[data-theme="light"/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v17/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v18/);
 });
 
 test("Test Mode dashboard has one edit mode with drag and border resize", () => {

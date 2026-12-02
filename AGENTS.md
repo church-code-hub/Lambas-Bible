@@ -40,9 +40,16 @@ Summarize changes, files changed, tests actually run and results, review finding
 ## Engineering environment
 - Use `.github/agents/` for repository-specific Copilot agent profiles.
 - Use `.github/skills/` for reusable project-specific skills.
-- Use `.github/workflows/feature-workflow/SKILL.md` for standard implementation handoffs.
+- Use `.github/skills/feature-workflow/SKILL.md` for standard implementation handoffs.
 - Consult `AI-Engineering/` for architecture, workflows, templates, and task reports.
 - Preserve existing agents and instructions unless a change is explicitly approved.
+
+## Skill selection
+- For non-trivial tasks, classify the request using verified repository behavior and consult `AI-Engineering/documentation/skill-routing.md`.
+- Select the smallest useful set of skills from `.github/skills/`; their `SKILL.md` descriptions support discovery. Read the complete instructions and only the referenced resources needed after selecting a skill. Do not preload the catalog or repeat-load a skill without a reason.
+- Treat skills as expertise/workflows and agents as bounded executors or independent reviewers; use an agent only when separate ownership or independent verification adds value.
+- Do not mark ordinary specialist skills manual-only without a clear reason. Follow `user-invocable` metadata when reporting slash-command availability; do not claim a skill was invoked or followed unless it was.
+- For non-trivial development reports, include selected skills and reasons, significant omissions, unavailable/incompatible skills, and whether selected instructions were followed. Omit this note for trivial edits.
 
 ## Mandatory engineering rules
 - Investigate existing implementation and dependencies before changing code.

@@ -65,60 +65,85 @@ value: test code must never open it.
 
 ## WhatsApp Test Integration
 
-The Test Mode clone can send QR-card PNGs, send WhatsApp Cloud API template
-messages with a cake image for birthdays, receive text/webhook messages into a
-test-only `WhatsApp Messages` sheet, and send text replies from its WhatsApp
-Messages dashboard tile. QR-card image uploads use the generated PNG in the
-test Drive folder; messages do not contain a card link. Adding a servant with a
-phone number attempts the QR image send after the card is generated. A manual
-send from Find QR saves a newly entered number to that servant's roster row.
-The bulk action sends to active roster entries with both a phone number and a
-generated card, subject to the test recipient allowlist.
+The Test Mode inbox supports inbound webhook messages, delivery-status updates,
+text replies during WhatsApp's 24-hour customer-service window, and approved
+template replies outside that window. It also shows connection readiness and
+supports the existing test-only QR and birthday actions. QR sends use generated
+images from the Test Mode Drive folder. The bulk checkout control remains
+disabled until a server-side eligibility workflow is implemented. Inbox
+messages stay in memory only: they are excluded from the IndexedDB API cache
+and cleared from the page when the user signs out.
 
-Set these **Script Properties in the separate Test Mode Apps Script project**.
-Never put these values in `Frontend/js/config.js`, GitHub Pages variables, or
-any browser-delivered file:
+### Test Mode Apps Script properties
 
-| Script Property | Value |
+Set these properties only in the **separate Test Mode Apps Script project**.
+Never put credentials in `Frontend/js/config.js`, GitHub Pages variables, or
+any browser-delivered file.
+
+| Property | Purpose |
 | --- | --- |
-| `TEST_WHATSAPP_ACCESS_TOKEN` | Meta WhatsApp Cloud API access token for the test app/phone number |
-| `TEST_WHATSAPP_PHONE_NUMBER_ID` | Meta test phone-number ID |
-| `TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | A new, long random string used to verify the Meta webhook |
-| `TEST_WHATSAPP_ALLOWED_RECIPIENTS` | Comma-separated, opted-in Meta test recipient phone numbers; use international format such as `+201012345678` |
-| `TEST_WHATSAPP_BIRTHDAY_TEMPLATE_NAME` | Exact approved WhatsApp template name |
-| `TEST_WHATSAPP_BIRTHDAY_IMAGE_ID` | ID of the cake PNG in the test-only Drive account |
-| `TEST_WHATSAPP_BIRTHDAY_LANGUAGE` | Optional template language code; defaults to `en` |
-| `TEST_WHATSAPP_GRAPH_API_VERSION` | Optional Graph API version; defaults to `v23.0` |
-| `TEST_WHATSAPP_DEFAULT_COUNTRY_CODE` | Optional country code for locally entered numbers; defaults to `20` (Egypt) |
+| `TEST_WHATSAPP_ACCESS_TOKEN` | Meta Cloud API token for the test app |
+| `TEST_WHATSAPP_PHONE_NUMBER_ID` | Test sender phone-number ID |
+| `TEST_WHATSAPP_GATEWAY_TOKEN` | Random shared secret matching the Worker's `TEST_WHATSAPP_GAS_FORWARD_TOKEN` |
+| `TEST_WHATSAPP_ALLOWED_RECIPIENTS` | Comma-separated test recipient numbers in international format |
+| `TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES` | JSON map of allowed types to approved template names, e.g. `{"birthday":"birthday_test","qr_unsent":"qr_test"}` |
+| `TEST_WHATSAPP_TEMPLATE_LANGUAGE` | Optional default approved-template language code; defaults to `en` (e.g. `en_US` or `ar`) |
+| `TEST_WHATSAPP_GRAPH_API_VERSION` | Optional; defaults to `v23.0` |
+| `TEST_WHATSAPP_DEFAULT_COUNTRY_CODE` | Optional; defaults to `20` (Egypt) |
+| `TEST_WHATSAPP_AUTOMATION_ENABLED` | Optional; defaults to `false`; explicitly enable campaign sends |
+| `TEST_WHATSAPP_SCHEDULING_ENABLED` | Optional; defaults to `false`; explicitly enable scheduled sends |
 
-Create and get approval for a WhatsApp message template with an **IMAGE
-header** and one body text variable (the servant's name). The automatic
-birthday send uploads the configured cake PNG and fills those two template
-parts. The Apps Script project's time zone is `Africa/Cairo`; after the
-properties and template are ready, select `installWhatsAppBirthdayTrigger` in
-the test GAS editor and run it once. It installs one daily trigger for the
-around 9:00 AM local time (Apps Script's time triggers may vary by about
-15 minutes). Birthday sends are recorded per servant and date to
-avoid duplicates on normal retries. WhatsApp requires recipient opt-in and may
-reject an unapproved template, missing permissions, invalid media, or a number
-not enabled as a Meta test recipient.
+Birthday campaigns additionally need `TEST_WHATSAPP_BIRTHDAY_TEMPLATE_NAME`,
+`TEST_WHATSAPP_BIRTHDAY_IMAGE_ID`, and optionally
+`TEST_WHATSAPP_BIRTHDAY_LANGUAGE` (defaults to `en`). The birthday template
+must be approved and match the `birthday` entry in the template map. The
+scheduled trigger is not installed automatically; review the Test Mode
+configuration before running `installWhatsAppBirthdayTrigger`.
 
-Configure the Meta callback URL as the deployed **test** GAS `/exec` URL with
-`?whatsapp_token=` followed by the same webhook verify token, subscribe to
-`messages`, and use the exact token as Meta's Verify Token. Incoming senders
-are accepted only when they match the configured test recipient allowlist and
-the webhook's phone-number ID matches this test deployment. The inbox displays
-text and records non-text messages as their type; replies sent from the app are
-text messages.
-Free-form replies follow WhatsApp's customer-service window rules; after that
-window closes, the provider requires an approved template instead.
+The allowlist is an additional Test Mode safety boundary, not a replacement
+for recipient consent. Template and campaign sends require a matching active
+Test Mode contact and an opted-in row in the test-only `WhatsApp Consent`
+sheet. QR bulk sends process up to 25 contacts per request and can be
+continued from the inbox. Free-form replies are rejected after the 24-hour
+window; choose an approved template and enter any required template variables
+one per line.
+The bulk QR and birthday controls require the Test Mode spreadsheet owner.
 
-**Webhook limitation:** Google Apps Script's web-app event object does not
-expose request headers, so this test webhook cannot validate Meta's
-`X-Hub-Signature-256` HMAC. The private callback token, test phone-number ID,
-isolated test spreadsheet, and recipient allowlist reduce exposure but are not
-a production-grade signature check. Do not connect this webhook or these
-credentials to a production WhatsApp business account.
+### Signed webhook gateway
+
+Apps Script does not expose request headers to `doPost`, so Meta's
+`X-Hub-Signature-256` must be checked before forwarding. The Worker in
+[`whatsapp-gateway/worker.mjs`](./whatsapp-gateway/worker.mjs) performs that
+signature check and forwards only to a Test Mode Apps Script `/exec` endpoint.
+Deploy it as a separate test Worker, then configure these Worker secrets:
+
+| Worker secret | Value |
+| --- | --- |
+| `TEST_WHATSAPP_META_APP_SECRET` | Meta app secret for the test app |
+| `TEST_WHATSAPP_VERIFY_TOKEN` | Random token entered as Meta's webhook Verify Token |
+| `TEST_WHATSAPP_GAS_FORWARD_TOKEN` | Same random value as `TEST_WHATSAPP_GATEWAY_TOKEN` in Test Mode Apps Script |
+| `TEST_WHATSAPP_GAS_WEBHOOK_URL` | Deployed Test Mode GAS URL, `https://script.google.com/macros/s/<test-deployment-id>/exec` |
+
+Use the deployed **Worker URL** as Meta's callback URL and subscribe it to
+`messages`. Do not add a secret to the callback URL. The Worker accepts only
+the configured `script.google.com/macros/s/.../exec` destination, validates
+the Meta signature, and sends the shared forwarding token in the request body.
+If Apps Script redirects its response, the Worker follows only the HTTPS
+Google Content Service URL (`script.googleusercontent.com/macros/echo`) and
+never forwards the secret envelope to that response URL or any other origin.
+The Test Mode backend then checks that token, the phone-number ID, and the
+recipient allowlist before storing messages in the Test Mode spreadsheet.
+
+This cannot be reduced to only a Meta access token: inbound webhooks also
+require Meta app setup, a deployed gateway, a Test Mode GAS deployment, a
+forwarding secret, and Meta's webhook subscription. Approved templates,
+recipient consent, and the test recipient allowlist are also required for
+compliant outbound messaging. Do not connect production credentials, data,
+or deployments to this integration. No gateway or Apps Script deployment is
+performed by this repository change.
+
+Focused local checks:
+`node --test tests/test-mode-whatsapp.test.js tests/test-mode-whatsapp-gateway.test.js tests/test-mode-whatsapp-ui.test.js`.
 
 If settings-password checks fail after changing the password, the saved
 `Password` row in the test `Settings` sheet is authoritative; the initial

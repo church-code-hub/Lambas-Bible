@@ -149,6 +149,11 @@ function setLanguage(lang) {
     if (currentActiveViewId === "currentAttendeesView") loadCurrentAttendees();
     if (currentActiveViewId === "rosterView") renderRosterManagement();
     if (
+      currentActiveViewId === "whatsAppView" &&
+      typeof rerenderWhatsAppView === "function"
+    )
+      rerenderWhatsAppView();
+    if (
       currentActiveViewId === "individualPersonView" &&
       typeof refreshIndividualPersonView === "function"
     )
@@ -343,7 +348,7 @@ function toggleTheme() {
 function isReadApiAction(action) {
   return (
     (action.startsWith("get_") &&
-      action !== "get_whatsapp_automation_status") ||
+      !action.startsWith("get_whatsapp_")) ||
     ["search", "search_card_share"].includes(action)
   );
 }

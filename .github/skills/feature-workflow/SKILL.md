@@ -1,11 +1,10 @@
 ---
 name: feature-workflow
-description: "Plan, implement, test, and independently review a PWA or Google Apps Script feature."
-disable-model-invocation: true
+name: feature-workflow
+description: Use when implementing a new Lambas Bible feature, from scope and file ownership through focused verification and handoff; avoid for isolated fixes, reviews, or documentation-only tasks.
+user-invocable: true
 ---
-Implement this feature:
-
-${input:feature:Describe the feature and expected behavior}
+Use the feature request and acceptance criteria supplied by the user. If requirements or important trade-offs are unclear, clarify before implementation.
 
 Follow the repository's multi-agent workflow.
 

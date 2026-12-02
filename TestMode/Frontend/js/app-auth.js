@@ -1113,6 +1113,8 @@ async function logoutUser(msg) {
     currentUser = null;
     currentAttendanceContext = null;
     verifiedPassword = "";
+    if (typeof clearWhatsAppPrivateState === "function")
+      clearWhatsAppPrivateState();
     stopLiveScanner();
     if (msg) showLoginError(msg);
     showView("loginView", false);

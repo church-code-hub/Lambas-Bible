@@ -58,3 +58,10 @@ Report changes, files modified, tests actually executed and results, review find
 - Delegate only when specialist expertise or independent review adds value. One implementation agent owns each file set.
 - Choose the cheapest reliable model tier: automatic routing when available, or low-cost, economical, capable, and strong-reasoning tiers as complexity requires.
 - Preserve task handoffs as concise facts, not full conversation history.
+
+## Mandatory skill selection
+- For each non-trivial task, classify the actual work and use `AI-Engineering/documentation/skill-routing.md` to choose the smallest relevant skill set from `.github/skills/`.
+- Skill descriptions are discovery metadata, not a reason to load every skill. After selection, follow the complete `SKILL.md` instructions and only the resources they reference that are needed for the task; avoid duplicate loads.
+- Refine the selection after repository inspection confirms the affected subsystem. Skills provide expertise/workflows; agents provide bounded execution or independent review and are not automatic skill substitutes.
+- Keep ordinary specialist skills eligible for automatic discovery and manual invocation; use manual-only metadata only for an intentional restriction. Report slash-command availability only when confirmed from skill metadata and client behavior.
+- For non-trivial development reports, briefly list selected skills and reasons, significant omissions, unavailable/incompatible skills, and whether selected instructions were followed.
