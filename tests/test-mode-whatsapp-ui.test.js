@@ -43,7 +43,7 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
   assert.match(serviceWorker, /app-whatsapp\.js\?v=2/);
   assert.match(serviceWorker, /css\/10-whatsapp\.css/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v19/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v20/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -93,7 +93,7 @@ test("WhatsApp inbox selectors and script order match the Test Mode page", () =>
     assert.ok(ids.has(id), `WhatsApp UI references missing element ${id}`);
   assert.ok(
     index.indexOf('src="./js/app-whatsapp.js?v=2"') >
-      index.indexOf('src="./js/app-views.js?v=94"'),
+      index.indexOf('src="./js/app-views.js?v=95"'),
     "WhatsApp overrides should load after the existing view functions",
   );
 });

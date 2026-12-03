@@ -61,6 +61,21 @@
     inset 0 -1px 2px rgba(255, 255, 255, 0.08), 0 8px 22px rgba(0, 0, 0, 0.24);
   --select-option-bg: #1c2a36;
   --shadow: 0 26px 56px -18px rgba(0, 0, 0, 0.42);
+  --app-card-radius: 18px;
+  --app-tile-radius: 24px;
+  --app-control-radius: 13px;
+}
+
+[data-corners="soft"] {
+  --app-card-radius: 26px;
+  --app-tile-radius: 30px;
+  --app-control-radius: 18px;
+}
+
+[data-corners="square"] {
+  --app-card-radius: 8px;
+  --app-tile-radius: 8px;
+  --app-control-radius: 7px;
 }
 
 .attendance-sheet-options {

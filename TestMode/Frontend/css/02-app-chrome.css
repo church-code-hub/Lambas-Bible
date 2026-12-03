@@ -422,7 +422,7 @@
   margin-top: 20px;
   padding: 16px;
   border: 1px solid var(--glass-edge);
-  border-radius: 18px;
+  border-radius: var(--app-card-radius);
   background: var(--panel-gradient), var(--glass-surface);
   box-shadow: var(--icon-glass-shadow);
   backdrop-filter: blur(var(--glass-blur));
@@ -446,7 +446,7 @@
   min-height: 46px;
   padding: 10px;
   border: 1px solid var(--glass-edge);
-  border-radius: 13px;
+  border-radius: var(--app-control-radius);
   background: var(--glass-surface);
   color: var(--text-main);
   font-size: 14px;
@@ -456,6 +456,11 @@
     background 0.2s,
     border-color 0.2s,
     transform 0.2s;
+}
+
+body[data-density="compact"] .preference-option {
+  min-height: 38px;
+  padding: 7px;
 }
 .preference-option[aria-pressed="true"] {
   border-color: var(--accent-gold);

@@ -216,6 +216,7 @@ function showView(viewId, pushHistory = true) {
     "notificationsView",
     "scheduleSettingsView",
     "resultView",
+    "analyticsDashboardView",
     "attendanceReportView",
     "followupView",
     "currentAttendeesView",
@@ -278,6 +279,15 @@ function showView(viewId, pushHistory = true) {
 
   currentActiveViewId = viewId;
   updateAppNotificationBadge();
+  if (
+    viewId === "analyticsDashboardView" &&
+    viewChanged &&
+    (typeof isFirstRunTutorialActive !== "function" ||
+      !isFirstRunTutorialActive()) &&
+    typeof loadAnalyticsDashboard === "function"
+  ) {
+    loadAnalyticsDashboard();
+  }
   const mainContainer = document.getElementById("mainContainer");
   mainContainer.scrollTo({ top: 0, behavior: "instant" });
   window.requestAnimationFrame(() => {
@@ -966,6 +976,7 @@ const DASHBOARD_TILE_IDS = [
   "individualSearchAction",
   "tutorialShareAction",
   "tutorialReportsAction",
+  "analyticsDashboardAction",
   "tutorialFollowupAction",
   "tutorialSheetAction",
   "tutorialScheduleAction",
@@ -982,6 +993,92 @@ let dashboardEditDraft = null;
 let dashboardEditAccountEmail = "";
 let dashboardPointerDrag = null;
 let dashboardResize = null;
+const DASHBOARD_AREAS = [
+  "all",
+  "attendance",
+  "people",
+  "reports",
+  "communication",
+  "administration",
+];
+
+function setDashboardArea(area) {
+  const selectedArea = DASHBOARD_AREAS.includes(area) ? area : "all";
+  const grid = document.querySelector("#dashboardView > .dashboard-actions-grid");
+  if (!grid) return;
+  grid.dataset.dashboardArea = selectedArea;
+  document.querySelectorAll("#dashboardAreaNav [data-dashboard-area]").forEach((button) => {
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.dashboardArea === selectedArea),
+    );
+  });
+}
+
+let dashboardLongPressTimer = 0;
+let dashboardLongPressPointer = null;
+let dashboardSuppressClickForId = "";
+
+function clearDashboardLongPress() {
+  if (dashboardLongPressTimer) window.clearTimeout(dashboardLongPressTimer);
+  dashboardLongPressTimer = 0;
+  dashboardLongPressPointer = null;
+}
+
+function startDashboardLongPress(event) {
+  if (event.pointerType === "mouse" || dashboardEditDraft) return;
+  const tile = event.target.closest("#dashboardView .dashboard-actions-grid > .tile");
+  if (
+    !tile ||
+    tile.disabled ||
+    (typeof isFirstRunTutorialActive === "function" &&
+      isFirstRunTutorialActive())
+  ) return;
+  clearDashboardLongPress();
+  dashboardLongPressPointer = {
+    id: event.pointerId,
+    tileId: tile.id,
+    x: event.clientX,
+    y: event.clientY,
+  };
+  dashboardLongPressTimer = window.setTimeout(() => {
+    const pointer = dashboardLongPressPointer;
+    clearDashboardLongPress();
+    if (!pointer) return;
+    dashboardSuppressClickForId = pointer.tileId;
+    window.setTimeout(() => {
+      if (dashboardSuppressClickForId === pointer.tileId) {
+        dashboardSuppressClickForId = "";
+      }
+    }, 1200);
+    enterDashboardEditMode();
+  }, 650);
+}
+
+function moveDashboardLongPress(event) {
+  const pointer = dashboardLongPressPointer;
+  if (!pointer || event.pointerId !== pointer.id) return;
+  if (
+    Math.abs(event.clientX - pointer.x) > 10 ||
+    Math.abs(event.clientY - pointer.y) > 10
+  ) clearDashboardLongPress();
+}
+
+function finishDashboardLongPress(event) {
+  if (
+    dashboardLongPressPointer &&
+    event.pointerId === dashboardLongPressPointer.id
+  ) clearDashboardLongPress();
+}
+
+function suppressLongPressClick(event) {
+  if (!dashboardSuppressClickForId) return;
+  const tile = event.target.closest(".tile");
+  if (!tile || tile.id !== dashboardSuppressClickForId) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  dashboardSuppressClickForId = "";
+}
 
 function defaultDashboardPreferences() {
   return {
@@ -1083,6 +1180,17 @@ function loadDashboardPreferencesForAccount() {
   applyDashboardPreferences();
 }
 
+if (typeof document !== "undefined") {
+  const dashboardShortcutGrid = document.querySelector(
+    "#dashboardView > .dashboard-actions-grid",
+  );
+  dashboardShortcutGrid?.addEventListener("pointerdown", startDashboardLongPress);
+  document.addEventListener("pointermove", moveDashboardLongPress);
+  document.addEventListener("pointerup", finishDashboardLongPress);
+  document.addEventListener("pointercancel", finishDashboardLongPress);
+  document.addEventListener("click", suppressLongPressClick, true);
+}
+
 function saveDashboardPreferences(preferences) {
   currentDashboardPreferences = normalizeDashboardPreferences(preferences);
   if (currentUser?.email) {
@@ -1169,6 +1277,7 @@ function enterDashboardEditMode() {
     return;
   }
   document.getElementById("dashboardEditButton").hidden = true;
+  document.getElementById("dashboardAreaNav").hidden = true;
   dashboard.querySelectorAll(".dashboard-layout-switcher").forEach((control) => {
     control.hidden = true;
   });
@@ -1426,6 +1535,7 @@ function finishDashboardEdit() {
   if (editor) editor.hidden = true;
   if (dashboard) {
     document.getElementById("dashboardEditButton").hidden = false;
+    document.getElementById("dashboardAreaNav").hidden = false;
   }
   dashboardEditDraft = null;
   dashboardEditAccountEmail = "";

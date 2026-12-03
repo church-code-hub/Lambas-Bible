@@ -145,6 +145,11 @@ function setLanguage(lang) {
       if (attendanceReportTab === "trends") loadAttendanceTrends();
       else loadAttendanceReportDates();
     }
+    if (
+      currentActiveViewId === "analyticsDashboardView" &&
+      typeof rerenderAnalyticsDashboard === "function"
+    )
+      rerenderAnalyticsDashboard();
     if (currentActiveViewId === "followupView") renderFollowupResults();
     if (currentActiveViewId === "currentAttendeesView") loadCurrentAttendees();
     if (currentActiveViewId === "rosterView") renderRosterManagement();
@@ -191,6 +196,8 @@ function applyTheme(mode) {
 
 const appearancePalettes = ["classic", "midnight", "emerald", "pearl", "royal"];
 const appearanceStyles = ["glass", "solid", "minimal"];
+const appearanceDensities = ["comfortable", "compact"];
+const appearanceCornerStyles = ["rounded", "soft", "square"];
 var appearanceDraft = null;
 
 function normalizeAppearancePreference(value) {
@@ -199,6 +206,8 @@ function normalizeAppearancePreference(value) {
     mode: "system",
     palette: "classic",
     style: "glass",
+    density: "comfortable",
+    corners: "rounded",
   };
   if (!value || typeof value !== "object") return fallback;
   return {
@@ -212,6 +221,12 @@ function normalizeAppearancePreference(value) {
     style: appearanceStyles.includes(value.style)
       ? value.style
       : fallback.style,
+    density: appearanceDensities.includes(value.density)
+      ? value.density
+      : fallback.density,
+    corners: appearanceCornerStyles.includes(value.corners)
+      ? value.corners
+      : fallback.corners,
   };
 }
 
@@ -242,6 +257,10 @@ function applyAppearancePreference(value, persist) {
     body.dataset.palette = preference.palette;
     root.dataset.visualStyle = preference.style;
     body.dataset.visualStyle = preference.style;
+    root.dataset.density = preference.density;
+    body.dataset.density = preference.density;
+    root.dataset.corners = preference.corners;
+    body.dataset.corners = preference.corners;
     root.classList.toggle("theme-light", resolvedMode === "light");
     root.classList.toggle("theme-dark", resolvedMode === "dark");
     body.classList.toggle("theme-light", resolvedMode === "light");
@@ -263,6 +282,18 @@ function applyAppearancePreference(value, persist) {
       button.setAttribute(
         "aria-pressed",
         String(button.dataset.themeStyle === preference.style),
+      );
+    });
+    document.querySelectorAll("[data-theme-density]").forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.themeDensity === preference.density),
+      );
+    });
+    document.querySelectorAll("[data-theme-corners]").forEach((button) => {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.themeCorners === preference.corners),
       );
     });
     document
@@ -309,10 +340,23 @@ function setAppearanceStyle(style) {
   previewAppearance({ style });
 }
 
+function setAppearanceDensity(density) {
+  previewAppearance({ density });
+}
+
+function setAppearanceCorners(corners) {
+  previewAppearance({ corners });
+}
+
 function applyThemeStudio() {
   const preference = normalizeAppearancePreference(appearanceDraft);
   applyAppearancePreference(preference, true);
   showToast(translations[currentLang].themeApplied, "success");
+}
+
+function cancelThemeStudio() {
+  appearanceDraft = normalizeAppearancePreference(appearancePreference);
+  applyAppearancePreference(appearanceDraft, false);
 }
 
 function resetThemeStudio() {
@@ -321,6 +365,8 @@ function resetThemeStudio() {
     mode: "system",
     palette: "classic",
     style: "glass",
+    density: "comfortable",
+    corners: "rounded",
   };
   applyAppearancePreference(preference, true);
   showToast(translations[currentLang].themeReset, "success");
@@ -346,6 +392,7 @@ function toggleTheme() {
 }
 
 function isReadApiAction(action) {
+  if (action.startsWith("get_test_analytics_")) return false;
   return (
     (action.startsWith("get_") &&
       !action.startsWith("get_whatsapp_")) ||

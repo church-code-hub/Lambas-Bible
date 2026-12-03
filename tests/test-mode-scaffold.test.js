@@ -953,7 +953,9 @@ test("test clone is visibly marked, has same-origin return, and no entry action"
   assert.match(auth, /const clearStores = \["roster", "apiCache"\]/);
   assert.match(state, /LAMBAS_TEST_STORAGE_READY/);
   assert.match(appOffline, /lambas-test-mode-attendance-offline-v1/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v19/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v20/);
+  assert.ok(serviceWorker.includes('"./css/11-reports.css"'));
+  assert.ok(serviceWorker.includes('"./js/app-reports.js?v=1"'));
   assert.doesNotMatch(serviceWorker, /lambas-attendance-offline/);
   assert.match(serviceWorker, /action: "check_test_access"/);
   assert.match(appOffline, /testModeSessionToken:\s*testModeSyncSessionToken/);
@@ -1137,8 +1139,15 @@ test("Test Mode Theme Studio offers palettes, styles, system mode and isolated p
   for (const style of ["glass", "solid", "minimal"]) {
     assert.match(html, new RegExp(`data-theme-style="${style}"`));
   }
+  for (const density of ["comfortable", "compact"]) {
+    assert.match(html, new RegExp(`data-theme-density="${density}"`));
+  }
+  for (const corners of ["rounded", "soft", "square"]) {
+    assert.match(html, new RegExp(`data-theme-corners="${corners}"`));
+  }
   assert.match(html, /data-appearance-mode="system"/);
   assert.match(html, /onclick="applyThemeStudio\(\)"/);
+  assert.match(html, /onclick="cancelThemeStudio\(\)"/);
   assert.match(html, /onclick="resetThemeStudio\(\)"/);
   assert.match(core, /app_appearance_v1/);
   assert.match(core, /prefers-color-scheme/);
@@ -1147,11 +1156,13 @@ test("Test Mode Theme Studio offers palettes, styles, system mode and isolated p
   assert.match(core, /addListener/);
   assert.match(foundation, /data-visual-style="solid"/);
   assert.match(foundation, /data-visual-style="minimal"/);
+  assert.match(foundation, /data-corners="soft"/);
+  assert.match(foundation, /data-corners="square"/);
   assert.match(foundation, /data-palette="midnight"\]\[data-theme="light"/);
   assert.match(foundation, /data-palette="emerald"\]\[data-theme="light"/);
   assert.match(foundation, /data-palette="pearl"\]\[data-theme="dark"/);
   assert.match(foundation, /data-palette="royal"\]\[data-theme="light"/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v19/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v20/);
 });
 
 test("Test Mode dashboard has one edit mode with drag and border resize", () => {
@@ -1209,6 +1220,7 @@ test("legacy dashboard visibility preferences cannot hide shortcuts", () => {
       "individualSearchAction",
       "tutorialShareAction",
       "tutorialReportsAction",
+      "analyticsDashboardAction",
       "tutorialFollowupAction",
       "tutorialSheetAction",
       "tutorialScheduleAction",

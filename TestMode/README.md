@@ -239,12 +239,32 @@ preferred.
 
 The dashboard keeps the existing one-, two-, and three-column layouts and
 provides a **Customize Dashboard** editor. A signed-in Test Mode account can
-reorder its existing action shortcuts using pointer dragging or the move
-buttons, show or hide shortcuts, choose compact, standard, or wide tiles, and
-toggle visible labels. Saving stores preferences in Test Mode's namespaced
-browser storage under the account email; the previous shared layout setting is
-migrated when an account has no saved dashboard preferences. Cancel discards
-the current edit session, and reset requires confirmation.
+reorder its action shortcuts using pointer dragging or the move buttons and
+resize tiles. On touch screens, press and hold an enabled shortcut to open the
+editor. Dashboard area filters organize the unchanged shortcuts by attendance,
+people, reports, communication, and administration. Saving stores preferences
+in Test Mode's namespaced browser storage under the account email; the previous
+shared layout setting is migrated when an account has no saved dashboard
+preferences. Cancel discards the current edit session, and reset requires
+confirmation.
+
+The Appearance settings include system/light/dark modes, five palettes, three
+visual styles, compact/comfortable density, and rounded/soft/square corners.
+Theme changes preview live; Apply saves the preview, Cancel restores the saved
+appearance, and Reset restores the default appearance.
+
+The **Analytics Center** is an online-only, read-only Test Mode report. It
+provides a validated date range (maximum 366 days), optional previous-period
+comparison, attendance and delay trends, supported registration/check-in/
+checkout counts, paginated detail views, and filtered CSV exports. Metrics are
+shown as unavailable when their source sheet or expected schema is missing.
+Attendance uses explicit marks or valid non-cancelled check-ins; blank marks are
+unknown and are not treated as absences. Delay minutes come from `Delay
+Details`, not the aggregate `Delays` tab. Administrator-activity summaries and
+detail views require Test Mode spreadsheet-owner access. Analytics source reads
+have a fixed size limit; oversized source sheets fail explicitly instead of
+being loaded without bounds. Analytics responses are not stored in the offline
+API-response cache; this report cannot be used offline.
 
 ## Laptop attendance scanner
 

@@ -490,6 +490,47 @@ body.tutorial-active #mainContainer {
   margin: 0 auto;
 }
 
+.dashboard-area-nav {
+  display: flex;
+  width: min(920px, 100%);
+  gap: 8px;
+  margin: 0 auto 16px;
+  overflow-x: auto;
+  padding: 3px 2px 8px;
+  scrollbar-width: thin;
+}
+
+.dashboard-area-nav button {
+  min-height: 42px;
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: 1px solid var(--chip-border);
+  border-radius: var(--app-control-radius);
+  background: var(--glass-surface);
+  color: var(--text-sub);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dashboard-area-nav button[aria-pressed="true"] {
+  border-color: var(--accent-gold);
+  background: color-mix(in srgb, var(--accent-gold) 18%, var(--glass-surface));
+  color: var(--text-main);
+}
+
+.dashboard-area-nav button:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.dashboard-actions-grid[data-dashboard-area="attendance"] > .tile:not([data-dashboard-area="attendance"]),
+.dashboard-actions-grid[data-dashboard-area="people"] > .tile:not([data-dashboard-area="people"]),
+.dashboard-actions-grid[data-dashboard-area="reports"] > .tile:not([data-dashboard-area="reports"]),
+.dashboard-actions-grid[data-dashboard-area="communication"] > .tile:not([data-dashboard-area="communication"]),
+.dashboard-actions-grid[data-dashboard-area="administration"] > .tile:not([data-dashboard-area="administration"]) {
+  display: none;
+}
+
 #dashboardView[data-layout="two"] .dashboard-actions-grid {
   --dashboard-columns: 2;
 }
@@ -575,7 +616,7 @@ body.tutorial-active #mainContainer {
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid color-mix(in srgb, var(--glass-edge) 80%, transparent);
-  border-radius: 24px;
+  border-radius: var(--app-tile-radius);
   color: var(--text-main);
   font-weight: 700;
   font-size: 14px;
@@ -589,6 +630,20 @@ body.tutorial-active #mainContainer {
     box-shadow 0.22s ease,
     border-color 0.22s ease,
     background 0.22s ease;
+}
+
+body[data-density="compact"] .dashboard-actions-grid {
+  gap: 10px;
+}
+
+body[data-density="compact"] .dashboard-actions-grid .tile {
+  gap: 8px;
+  min-height: 98px;
+  padding: 12px;
+}
+
+body[data-density="compact"] .dashboard-editor {
+  padding: 12px;
 }
 .tile:hover {
   transform: translateY(-3px);
