@@ -1201,15 +1201,17 @@
             </h2>
             <p id="whatsAppAutomationStatus" class="report-note" role="status" aria-live="polite"></p>
           </div>
-          <button id="refreshWhatsAppMessagesButton" class="btn secondary" type="button" data-online-only>
+          <button id="refreshWhatsAppMessagesButton" class="btn secondary whatsapp-refresh-button" type="button" aria-busy="false" data-online-only>
             <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-            <span data-i18n="refreshWhatsAppMessages">Refresh messages</span>
+            <span data-whatsapp-refresh-label data-i18n="refreshWhatsAppMessages">Refresh messages</span>
           </button>
         </header>
+        <p id="whatsAppConversationError" class="whatsapp-error" role="alert" hidden></p>
         <details class="whatsapp-connection-details">
           <summary data-i18n="whatsAppConnectionInfo">Connection and setup status</summary>
           <dl id="whatsAppConnectionStatus" class="whatsapp-status-grid"></dl>
           <p class="report-note" data-i18n="whatsAppCredentialSafety">Credentials are stored only in the isolated Test Mode Apps Script project and are never shown here.</p>
+          <p class="report-note" data-i18n="whatsAppStatusDisclaimer">These indicators report Test Mode settings only. They do not check Meta account status or verify message delivery.</p>
         </details>
         <section id="whatsAppCampaigns" class="whatsapp-campaigns" aria-labelledby="whatsAppCampaignsTitle">
           <h3 id="whatsAppCampaignsTitle" data-i18n="whatsAppCampaigns">Campaigns</h3>
@@ -1229,29 +1231,29 @@
               <button type="button" class="btn tertiary is-active" data-whatsapp-filter="all" aria-pressed="true" data-i18n="whatsAppFilterAll">All</button>
               <button type="button" class="btn tertiary" data-whatsapp-filter="unread" aria-pressed="false" data-i18n="whatsAppFilterUnread">Unread</button>
             </div>
-            <div id="whatsAppConversations" class="whatsapp-conversations" aria-live="off"></div>
+            <div id="whatsAppConversations" class="whatsapp-conversations" aria-live="off" aria-busy="false"></div>
           </aside>
           <section id="whatsAppConversationPanel" class="whatsapp-thread-panel" aria-label="Conversation" data-i18n-aria-label="whatsAppConversationLabel">
             <header class="whatsapp-thread-header">
               <button id="whatsAppBackToConversations" class="btn tertiary whatsapp-mobile-back" type="button" data-i18n="backBtn">Back</button>
               <div>
-                <h3 id="whatsAppActiveContact" data-i18n="whatsAppSelectConversation">Select a conversation</h3>
+                <h3 id="whatsAppActiveContact" tabindex="-1" data-i18n="whatsAppSelectConversation">Select a conversation</h3>
                 <p id="whatsAppActivePhone" class="report-note"></p>
               </div>
               <span id="whatsAppActiveWindow" class="whatsapp-window-status" role="status"></span>
             </header>
             <div id="whatsAppMessages" class="whatsapp-thread-messages" aria-live="off"></div>
-            <p id="whatsAppConversationError" class="whatsapp-error" role="alert" hidden></p>
             <form id="whatsAppReplyForm" class="whatsapp-reply-composer">
               <label class="sr-only" for="whatsAppReplyInput" data-i18n="whatsAppReplyPlaceholder">Write a reply...</label>
               <textarea id="whatsAppReplyInput" maxlength="4096" rows="2" required disabled data-i18n-placeholder="whatsAppReplyPlaceholder" placeholder="Write a reply..."></textarea>
               <label id="whatsAppTemplateParametersLabel" for="whatsAppTemplateParameters" data-i18n="whatsAppTemplateParameters" hidden>Template parameters, one per line</label>
               <textarea id="whatsAppTemplateParameters" maxlength="10240" rows="3" disabled data-i18n-placeholder="whatsAppTemplateParametersPlaceholder" placeholder="One template parameter per line" hidden></textarea>
               <div class="whatsapp-composer-actions">
-                <select id="whatsAppTemplateSelect" hidden disabled aria-label="Approved message template" data-i18n-aria-label="whatsAppTemplateLabel"></select>
+                <select id="whatsAppTemplateSelect" hidden disabled aria-label="Approved message template" aria-describedby="whatsAppTemplateHelp" data-i18n-aria-label="whatsAppTemplateLabel"></select>
                 <button id="whatsAppSendTemplateButton" class="btn secondary" type="button" hidden disabled data-i18n="whatsAppSendTemplate">Send approved template</button>
                 <button id="whatsAppSendButton" class="btn" type="submit" disabled data-i18n="whatsAppReply">Send reply</button>
               </div>
+              <p id="whatsAppTemplateHelp" class="report-note" hidden data-i18n="whatsAppTemplateHelp">Only use a template that Meta has approved for this WhatsApp account.</p>
             </form>
           </section>
         </section>
@@ -1574,6 +1576,6 @@
   <script src="./js/app-auth.js?v=86"></script>
   <script src="./js/app-scanner-search.js?v=80"></script>
   <script src="./js/app-cards-admin.js?v=78"></script>
-  <script src="./js/app-whatsapp.js?v=1"></script>
+  <script src="./js/app-whatsapp.js?v=2"></script>
   </body>
 </html>

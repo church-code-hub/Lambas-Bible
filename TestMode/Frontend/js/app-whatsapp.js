@@ -7,6 +7,7 @@ const whatsAppUiState = {
   filter: "all",
   search: "",
   loading: null,
+  isLoading: false,
   sending: false,
   campaignRunning: false,
   qrOffset: 0,
@@ -39,6 +40,20 @@ function whatsAppSetConversationError(message) {
   error.hidden = !message;
 }
 
+function whatsAppSetRefreshing(isRefreshing) {
+  const button = whatsAppElement("refreshWhatsAppMessagesButton");
+  if (!button) return;
+  button.classList.toggle("is-refreshing", isRefreshing);
+  button.setAttribute("aria-busy", String(isRefreshing));
+  const label = button.querySelector("[data-whatsapp-refresh-label]");
+  if (label)
+    label.textContent = whatsAppText(
+      isRefreshing
+        ? "whatsAppRefreshingMessages"
+        : "refreshWhatsAppMessages",
+    );
+}
+
 function whatsAppActionError(result, fallbackKey) {
   if (result?.code === "OWNER_REQUIRED")
     return whatsAppText("whatsAppCampaignOwnerOnly");
@@ -49,6 +64,22 @@ function whatsAppFormatDate(value, options = {}) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleString(currentLang === "ar" ? "ar" : "en", options);
+}
+
+function whatsAppIsMobileLayout() {
+  return Boolean(window.matchMedia?.("(max-width: 760px)").matches);
+}
+
+function whatsAppBackToConversationList() {
+  const previousPhone = whatsAppUiState.activePhone;
+  whatsAppUiState.activePhone = "";
+  whatsAppRenderConversations();
+  whatsAppRenderMessages();
+  const list = whatsAppElement("whatsAppConversations");
+  const previousConversation = Array.from(
+    list?.querySelectorAll("[data-phone]") || [],
+  ).find((button) => button.dataset.phone === previousPhone);
+  (previousConversation || whatsAppElement("whatsAppSearch"))?.focus();
 }
 
 function whatsAppGetActiveConversation() {
@@ -84,17 +115,36 @@ function whatsAppRenderConnectionStatus() {
 
   const features = status.features || {};
   const items = [
-    ["whatsAppSendingReady", features.textMessaging === true],
-    ["whatsAppTemplatesReady", features.templates === true],
-    ["whatsAppInboxTitle", features.inbox === true],
-    ["whatsAppWebhookReady", features.inboundWebhook === true],
-    ["whatsAppAutomationReady", status.enabled === true],
+    [
+      "whatsAppSendingSetup",
+      features.textMessaging
+        ? "whatsAppSettingsPresent"
+        : "whatsAppSettingsMissing",
+    ],
+    [
+      "whatsAppTemplatesSetup",
+      features.templates ? "whatsAppSettingsPresent" : "whatsAppSettingsMissing",
+    ],
+    [
+      "whatsAppInboxSetup",
+      features.inbox ? "whatsAppSettingsPresent" : "whatsAppSettingsMissing",
+    ],
+    [
+      "whatsAppWebhookSetup",
+      features.inboundWebhook
+        ? "whatsAppSettingsPresent"
+        : "whatsAppSettingsMissing",
+    ],
+    [
+      "whatsAppAutomationSetup",
+      status.enabled ? "whatsAppEnabled" : "whatsAppDisabled",
+    ],
   ];
-  items.forEach(([labelKey, ready]) => {
+  items.forEach(([labelKey, valueKey]) => {
     const term = document.createElement("dt");
     term.textContent = whatsAppText(labelKey);
     const value = document.createElement("dd");
-    value.textContent = whatsAppText(ready ? "whatsAppReady" : "whatsAppNotReady");
+    value.textContent = whatsAppText(valueKey);
     container.append(term, value);
   });
 
@@ -157,6 +207,7 @@ function whatsAppRenderTemplateOptions() {
 function whatsAppRenderConversations() {
   const container = whatsAppElement("whatsAppConversations");
   if (!container) return;
+  container.setAttribute("aria-busy", String(whatsAppUiState.isLoading));
   const query = whatsAppUiState.search.trim().toLocaleLowerCase();
   const conversations = whatsAppUiState.conversations.filter((conversation) => {
     if (
@@ -170,16 +221,30 @@ function whatsAppRenderConversations() {
   });
   container.replaceChildren();
   if (!conversations.length) {
-    const empty = document.createElement("p");
-    empty.className = "whatsapp-empty-state";
     const hasConversations = whatsAppUiState.conversations.length > 0;
-    empty.textContent = whatsAppText(
+    if (whatsAppUiState.isLoading && !hasConversations && !query) {
+      const loading = document.createElement("p");
+      loading.className = "whatsapp-loading-state";
+      loading.textContent = whatsAppText("whatsAppLoadingConversations");
+      container.appendChild(loading);
+      return;
+    }
+    const empty = document.createElement("div");
+    empty.className = "whatsapp-empty-state";
+    const title = document.createElement("strong");
+    title.textContent = whatsAppText(
       query
         ? "whatsAppNoSearchResults"
         : whatsAppUiState.filter === "unread" && hasConversations
           ? "whatsAppNoUnreadConversations"
           : "whatsAppNoConversations",
     );
+    empty.appendChild(title);
+    if (!hasConversations && !query && whatsAppUiState.filter === "all") {
+      const hint = document.createElement("p");
+      hint.textContent = whatsAppText("whatsAppNoConversationsHint");
+      empty.appendChild(hint);
+    }
     container.appendChild(empty);
     return;
   }
@@ -193,6 +258,21 @@ function whatsAppRenderConversations() {
       "aria-current",
       String(conversation.phone === whatsAppUiState.activePhone),
     );
+    const avatar = document.createElement("span");
+    avatar.className = "whatsapp-conversation-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    const initials = (conversation.name || "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => Array.from(part)[0])
+      .join("");
+    avatar.textContent =
+      initials ||
+      String(conversation.phone || "")
+        .replace(/\D/g, "")
+        .slice(-2);
     const name = document.createElement("span");
     name.className = "whatsapp-conversation-name";
     name.textContent =
@@ -210,7 +290,7 @@ function whatsAppRenderConversations() {
     const preview = document.createElement("span");
     preview.className = "whatsapp-conversation-preview";
     preview.textContent = conversation.lastMessage || "";
-    button.append(name, time, phone, preview);
+    button.append(avatar, name, time, phone, preview);
 
     const unreadCount = Number(conversation.unreadCount || 0);
     if (unreadCount > 0) {
@@ -242,6 +322,7 @@ function whatsAppRenderMessages() {
   const templateParametersLabel = whatsAppElement(
     "whatsAppTemplateParametersLabel",
   );
+  const templateHelp = whatsAppElement("whatsAppTemplateHelp");
   const windowOpen = whatsAppWindowIsOpen(conversation);
   const hasConversation = Boolean(conversation);
   const hasTemplates = Object.keys(whatsAppUiState.templates).length > 0;
@@ -276,13 +357,30 @@ function whatsAppRenderMessages() {
     templateParameters.disabled = !templateVisible || whatsAppUiState.sending;
   }
   if (templateParametersLabel) templateParametersLabel.hidden = !templateVisible;
+  if (templateHelp) templateHelp.hidden = !templateVisible;
 
   if (!container) return;
+  container.setAttribute(
+    "aria-busy",
+    String(whatsAppUiState.isLoading && hasConversation),
+  );
+  const previousPhone = container.dataset.phone || "";
+  const distanceFromBottom =
+    container.scrollHeight - container.scrollTop - container.clientHeight;
+  const shouldFollowLatest =
+    previousPhone !== whatsAppUiState.activePhone ||
+    container.childElementCount === 0 ||
+    distanceFromBottom <= 48;
+  container.dataset.phone = whatsAppUiState.activePhone;
   container.replaceChildren();
   if (!conversation) {
-    const placeholder = document.createElement("p");
+    const placeholder = document.createElement("div");
     placeholder.className = "whatsapp-thread-placeholder";
-    placeholder.textContent = whatsAppText("whatsAppSelectConversation");
+    const title = document.createElement("strong");
+    title.textContent = whatsAppText("whatsAppSelectConversation");
+    const hint = document.createElement("p");
+    hint.textContent = whatsAppText("whatsAppSelectConversationHint");
+    placeholder.append(title, hint);
     container.appendChild(placeholder);
     return;
   }
@@ -292,13 +390,36 @@ function whatsAppRenderMessages() {
     .sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
   if (!messages.length) {
     const empty = document.createElement("p");
-    empty.className = "whatsapp-thread-placeholder";
-    empty.textContent = whatsAppText("whatsAppMessagesEmpty");
+    empty.className = whatsAppUiState.isLoading
+      ? "whatsapp-loading-state"
+      : "whatsapp-thread-placeholder";
+    if (whatsAppUiState.isLoading) {
+      empty.textContent = whatsAppText("whatsAppLoadingMessages");
+    } else {
+      empty.textContent = whatsAppText("whatsAppMessagesEmpty");
+    }
     container.appendChild(empty);
     return;
   }
 
+  let previousDate = "";
   messages.forEach((message) => {
+    const messageDate = new Date(message.timestamp || "");
+    const dateLabel = Number.isNaN(messageDate.getTime())
+      ? ""
+      : messageDate.toLocaleDateString(currentLang === "ar" ? "ar" : "en", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        });
+    if (dateLabel && dateLabel !== previousDate) {
+      const separator = document.createElement("div");
+      separator.className = "whatsapp-date-separator";
+      separator.textContent = dateLabel;
+      container.appendChild(separator);
+      previousDate = dateLabel;
+    }
     const bubble = document.createElement("article");
     bubble.className = `whatsapp-message-bubble ${
       message.direction === "outbound" ? "is-outbound" : "is-inbound"
@@ -337,7 +458,7 @@ function whatsAppRenderMessages() {
     }
     container.appendChild(bubble);
   });
-  container.scrollTop = container.scrollHeight;
+  if (shouldFollowLatest) container.scrollTop = container.scrollHeight;
 }
 
 function rerenderWhatsAppView() {
@@ -351,6 +472,10 @@ async function loadWhatsAppMessages() {
   if (whatsAppUiState.loading) return whatsAppUiState.loading;
   const generation = whatsAppUiState.generation;
   whatsAppSetConversationError("");
+  whatsAppSetRefreshing(true);
+  whatsAppUiState.isLoading = true;
+  whatsAppRenderConversations();
+  whatsAppRenderMessages();
   whatsAppUiState.loading = (async () => {
     try {
       const result = await apiCall("get_whatsapp_messages");
@@ -364,6 +489,7 @@ async function loadWhatsAppMessages() {
       whatsAppUiState.conversations = Array.isArray(result.conversations)
         ? result.conversations
         : [];
+      let activeConversationRemoved = false;
       if (
         whatsAppUiState.activePhone &&
         !whatsAppUiState.conversations.some(
@@ -371,10 +497,21 @@ async function loadWhatsAppMessages() {
         )
       ) {
         whatsAppUiState.activePhone = "";
+        activeConversationRemoved = true;
       }
-      if (!whatsAppUiState.activePhone && whatsAppUiState.conversations.length)
+      if (
+        !whatsAppUiState.activePhone &&
+        whatsAppUiState.conversations.length &&
+        !whatsAppIsMobileLayout()
+      )
         whatsAppUiState.activePhone = whatsAppUiState.conversations[0].phone;
       rerenderWhatsAppView();
+      if (
+        activeConversationRemoved &&
+        currentActiveViewId === "whatsAppView" &&
+        whatsAppIsMobileLayout()
+      )
+        whatsAppElement("whatsAppSearch")?.focus();
       return result;
     } catch (error) {
       if (generation === whatsAppUiState.generation)
@@ -383,8 +520,12 @@ async function loadWhatsAppMessages() {
         );
       throw error;
     } finally {
-      if (generation === whatsAppUiState.generation)
+      if (generation === whatsAppUiState.generation) {
         whatsAppUiState.loading = null;
+        whatsAppUiState.isLoading = false;
+        whatsAppSetRefreshing(false);
+        rerenderWhatsAppView();
+      }
     }
   })();
   return whatsAppUiState.loading;
@@ -428,6 +569,7 @@ async function whatsAppOpenConversation(phone) {
   whatsAppUiState.activePhone = phone;
   whatsAppRenderConversations();
   whatsAppRenderMessages();
+  whatsAppElement("whatsAppActiveContact")?.focus();
   if (Number(conversation.unreadCount || 0) <= 0) return;
   try {
     const result = await apiCall("mark_whatsapp_read", { phone });
@@ -698,11 +840,7 @@ function whatsAppBindUi() {
     );
     whatsAppElement("whatsAppBackToConversations")?.addEventListener(
       "click",
-      () => {
-        whatsAppElement("whatsAppInboxLayout")?.classList.remove(
-          "has-active-conversation",
-        );
-      },
+      whatsAppBackToConversationList,
     );
     document.addEventListener("visibilitychange", () => {
       if (
@@ -769,6 +907,8 @@ function clearWhatsAppPrivateState() {
   whatsAppUiState.search = "";
   whatsAppUiState.filter = "all";
   whatsAppUiState.loading = null;
+  whatsAppUiState.isLoading = false;
+  whatsAppSetRefreshing(false);
   whatsAppUiState.sending = false;
   whatsAppUiState.campaignRunning = false;
   whatsAppUiState.qrOffset = 0;

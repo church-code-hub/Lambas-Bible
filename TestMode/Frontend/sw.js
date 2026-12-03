@@ -1,4 +1,4 @@
-const CACHE_NAME = "lambas-test-mode-shell-v18";
+const CACHE_NAME = "lambas-test-mode-shell-v19";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -23,7 +23,7 @@ const APP_SHELL = [
   "./js/app-auth.js?v=86",
   "./js/app-scanner-search.js?v=80",
   "./js/app-cards-admin.js?v=78",
-  "./js/app-whatsapp.js?v=1",
+  "./js/app-whatsapp.js?v=2",
   "./vendor/html5-qrcode.min.js",
   "./manifest.json",
   "./Assets/icons/icon-192.png",
