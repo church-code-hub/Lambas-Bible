@@ -397,13 +397,12 @@ test("startup screen remains visible through its exit transition", () => {
   assert.equal(startupScreen.attributes["aria-hidden"], "true");
 });
 
-test("Test Mode uses the video as a non-interactive login backdrop", () => {
+test("Test Mode uses a lightweight, non-interactive login backdrop", () => {
   const loginView = html.match(
     /<div id="loginView" class="login-view">[\s\S]*?<\/div>\s*<\/div>/,
   )?.[0];
   assert.ok(loginView, "login view should contain its background and sign-in panel");
-  assert.match(loginView, /class="login-background-video"[\s\S]*?autoplay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsinline/);
-  assert.match(loginView, /<source src="Assets\/video\.mp4"/);
+  assert.doesNotMatch(loginView, /<video|Assets\/video\.mp4/);
   assert.doesNotMatch(loginView, /<video[^>]*controls/);
   assert.doesNotMatch(html, /class="dashboard-video"/);
   const layoutStyles = fs.readFileSync(
@@ -411,7 +410,8 @@ test("Test Mode uses the video as a non-interactive login backdrop", () => {
     "utf8",
   );
   assert.match(layoutStyles, /\.login-view\s*\{[^}]*position:\s*fixed[^}]*pointer-events:\s*auto/);
-  assert.match(layoutStyles, /\.login-background-video\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(layoutStyles, /\.login-panel\s*\{[^}]*background:\s*var\(--glass-surface\)/);
+  assert.match(html, /id="loginError"[\s\S]*?role="alert"[\s\S]*?dir="auto"/);
   assert.match(html, /data-design="current"/);
   const serviceWorker = fs.readFileSync(
     path.join(frontend, "sw.js"),

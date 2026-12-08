@@ -123,13 +123,12 @@ function createWhatsAppContext(overrides = {}) {
     UrlFetchApp: {
       fetch: (url, options) => {
         calls.push({ url, options });
+        if (typeof overrides.fetch === "function")
+          return overrides.fetch(url, options, calls);
         const body = url.endsWith("/media")
           ? { id: "media-image-id" }
           : { messages: [{ id: `wamid.test-${calls.length}` }] };
-        return {
-          getResponseCode: () => 200,
-          getContentText: () => JSON.stringify(body),
-        };
+        return httpResponse(200, body);
       },
     },
     DriveApp: {
@@ -162,6 +161,21 @@ function createWhatsAppContext(overrides = {}) {
     Utilities: {
       formatDate: (_date, _timezone, format) =>
         format === "yyyy-MM-dd" ? "2026-03-15" : "03-15",
+      base64Decode: (value) => Array.from(Buffer.from(String(value), "base64")),
+      base64Encode: (value) =>
+        Buffer.from(Array.from(value, (byte) => byte & 255)).toString("base64"),
+      newBlob: (value, type, name) => ({
+        bytes: Array.from(value),
+        type,
+        name,
+        setName(nextName) {
+          this.name = nextName;
+          return this;
+        },
+        getBytes() {
+          return this.bytes;
+        },
+      }),
     },
     Session: { getScriptTimeZone: () => "Africa/Cairo" },
     ...overrides.globals,
@@ -194,6 +208,16 @@ function inboundPayload(message, phoneNumberId = "123456789") {
         },
       }],
     }],
+  };
+}
+
+function httpResponse(status, body, bytes = []) {
+  return {
+    getResponseCode: () => status,
+    getContentText: () => JSON.stringify(body || {}),
+    getBlob: () => ({
+      getBytes: () => bytes.slice(),
+    }),
   };
 }
 
@@ -236,6 +260,25 @@ test("status exposes actual readiness and missing property names, never credenti
 
 test("QR sending uploads the PNG as WhatsApp media and sends its media ID, not a link", () => {
   const { context, calls } = createWhatsAppContext();
+  context.isWhatsAppConsentGranted_ = () => true;
+  context.getWhatsAppMessagesSheet_().appendRow([
+    new Date(),
+    "201012345678",
+    "inbound",
+    "text",
+    "Please send my card.",
+    "wamid.request",
+    "received",
+    "201012345678",
+    "201012345678",
+    "",
+    "",
+    false,
+    new Date(),
+    "",
+    "",
+    "",
+  ]);
   const result = context.sendWhatsAppQrForPerson_(
     { id: "12", name: "Test Servant", fileId: "test-card-file" },
     "+201012345678",
@@ -249,6 +292,157 @@ test("QR sending uploads the PNG as WhatsApp media and sends its media ID, not a
   assert.equal(message.type, "image");
   assert.equal(message.image.id, "media-image-id");
   assert.equal("link" in message.image, false);
+});
+
+test("individual QR sends require consent and an open 24-hour window before upload", () => {
+  const { context, calls } = createWhatsAppContext();
+  context.getRosterManagement_ = () => ({
+    success: true,
+    people: [{
+      id: "12",
+      active: true,
+      name: "Test Servant",
+      phone: "+201012345678",
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
+  context.isWhatsAppConsentGranted_ = () => false;
+
+  const noConsent = context.sendWhatsAppQrToServant_("12");
+  assert.equal(noConsent.success, false);
+  assert.equal(noConsent.code, "WHATSAPP_OPT_IN_REQUIRED");
+  assert.equal(calls.length, 0);
+
+  context.isWhatsAppConsentGranted_ = () => true;
+  const noWindow = context.sendWhatsAppQrToServant_("12");
+  assert.equal(noWindow.success, false);
+  assert.equal(noWindow.code, "WHATSAPP_TEMPLATE_REQUIRED");
+  assert.equal(calls.length, 0);
+
+  context.getWhatsAppMessagesSheet_().appendRow([
+    new Date(),
+    "201012345678",
+    "inbound",
+    "text",
+    "Please send my card.",
+    "wamid.request",
+    "received",
+    "201012345678",
+    "201012345678",
+    "",
+    "",
+    false,
+    new Date(),
+    "",
+    "",
+    "",
+  ]);
+  const sent = context.sendWhatsAppQrToServant_("12");
+  assert.equal(sent.success, true);
+  assert.equal(calls.length, 2);
+});
+
+test("bulk QR sends skip opted-in contacts outside the 24-hour window", () => {
+  const { context, calls, properties } = createWhatsAppContext();
+  context.getRosterManagement_ = () => ({
+    success: true,
+    people: [{
+      id: "12",
+      active: true,
+      name: "Test Servant",
+      phone: "+201012345678",
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
+  context.isWhatsAppConsentGranted_ = () => true;
+
+  const result = context.sendWhatsAppQrToAll_(0, "qr-window-test");
+  assert.equal(result.success, true);
+  assert.equal(result.sent, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(result.skipped, 1);
+  assert.equal(calls.length, 0);
+  assert.equal(
+    properties["TEST_WHATSAPP_QR_CAMPAIGN_qr-window-test_12"],
+    undefined,
+  );
+});
+
+test("bulk QR sends normalize phone numbers and release failed idempotency reservations", () => {
+  const person = {
+    id: "12",
+    active: true,
+    name: "Test Servant",
+    phone: "+201012345678",
+    driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+  };
+  const openWindow = createWhatsAppContext();
+  openWindow.context.getRosterManagement_ = () => ({
+    success: true,
+    people: [person],
+  });
+  openWindow.context.isWhatsAppConsentGranted_ = () => true;
+  openWindow.context.getWhatsAppMessagesSheet_().appendRow([
+    new Date(),
+    "201012345678",
+    "inbound",
+    "text",
+    "Please send my card.",
+    "wamid.request",
+    "received",
+    "201012345678",
+    "201012345678",
+    "",
+    "",
+    false,
+    new Date(),
+    "",
+    "",
+    "",
+  ]);
+  const sent = openWindow.context.sendWhatsAppQrToAll_(0, "qr-normalized-test");
+  assert.equal(sent.sent, 1);
+  assert.equal(sent.failed, 0);
+  assert.equal(openWindow.calls.length, 2);
+  assert.equal(
+    openWindow.properties["TEST_WHATSAPP_QR_CAMPAIGN_qr-normalized-test_12"],
+    "SENT",
+  );
+
+  const failedUpload = createWhatsAppContext();
+  failedUpload.context.getRosterManagement_ = () => ({
+    success: true,
+    people: [person],
+  });
+  failedUpload.context.isWhatsAppConsentGranted_ = () => true;
+  failedUpload.context.getWhatsAppMessagesSheet_().appendRow([
+    new Date(),
+    "201012345678",
+    "inbound",
+    "text",
+    "Please send my card.",
+    "wamid.request",
+    "received",
+    "201012345678",
+    "201012345678",
+    "",
+    "",
+    false,
+    new Date(),
+    "",
+    "",
+    "",
+  ]);
+  failedUpload.context.UrlFetchApp.fetch = () => {
+    throw new Error("Mock media upload failure");
+  };
+  const failed = failedUpload.context.sendWhatsAppQrToAll_(0, "qr-retry-test");
+  assert.equal(failed.sent, 0);
+  assert.equal(failed.failed, 1);
+  assert.equal(
+    failedUpload.properties["TEST_WHATSAPP_QR_CAMPAIGN_qr-retry-test_12"],
+    undefined,
+  );
 });
 
 test("WhatsApp sends are restricted to configured test recipients", () => {
@@ -396,6 +590,176 @@ test("inbound messages deduplicate and preserve non-text media references and la
   assert.equal(row[4], "Photo");
   assert.equal(row[9], "meta-media-1");
   assert.ok(row[12] instanceof Date);
+
+  const audioEnvelope = makeWebhookEnvelope(inboundPayload({
+    id: "wamid.audio",
+    from: "201012345678",
+    type: "audio",
+    timestamp: String(Math.floor(Date.now() / 1000) + 1),
+    audio: { id: "meta-audio-1", mime_type: "audio/ogg; codecs=opus", voice: true },
+  }));
+  assert.equal(
+    JSON.parse(
+      context.processWhatsAppWebhook_(
+        makeWebhookEvent(audioEnvelope),
+        audioEnvelope,
+      ).text,
+    ).saved,
+    1,
+  );
+  const audioRow = sheets.get("WhatsApp Messages").data[2];
+  assert.equal(audioRow[3], "audio");
+  assert.equal(audioRow[9], "meta-audio-1");
+});
+
+test("WhatsApp media fetch is limited to recorded, allowlisted image and audio messages", () => {
+  const sheet = createSheet([
+    MESSAGE_HEADERS,
+    [
+      new Date(), "201012345678", "inbound", "image", "Birthday photo",
+      "wamid.image", "received", "12", "201012345678", "meta-image-id",
+      "", false, new Date(), "", "", "",
+    ],
+    [
+      new Date(), "201012345678", "inbound", "audio", "[audio message]",
+      "wamid.audio", "received", "12", "201012345678", "meta-audio-id",
+      "", false, new Date(), "", "", "",
+    ],
+  ]);
+  const { context, calls } = createWhatsAppContext({
+    sheets: { "WhatsApp Messages": sheet },
+    fetch: (url, options) => {
+      if (url.endsWith("/meta-image-id")) {
+        assert.equal(options.headers.Authorization, "Bearer test-access-token");
+        return httpResponse(200, {
+          url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/image",
+          mime_type: "image/jpeg",
+          file_size: 3,
+        });
+      }
+      if (url.endsWith("/meta-audio-id")) {
+        return httpResponse(200, {
+          url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/audio",
+          mime_type: "audio/ogg; codecs=opus",
+          file_size: 4,
+        });
+      }
+      if (url.includes("lookaside.fbsbx.com/whatsapp_business/attachments/image"))
+        return httpResponse(200, {}, [255, 216, 255]);
+      if (url.includes("lookaside.fbsbx.com/whatsapp_business/attachments/audio"))
+        return httpResponse(200, {}, [79, 103, 103, 83]);
+      throw new Error("Unexpected media URL.");
+    },
+  });
+
+  const image = context.getWhatsAppMedia_("wamid.image");
+  assert.equal(image.success, true);
+  assert.equal(image.mimeType, "image/jpeg");
+  assert.deepEqual(Array.from(Buffer.from(image.base64, "base64")), [255, 216, 255]);
+
+  const audio = context.getWhatsAppMedia_("wamid.audio");
+  assert.equal(audio.success, true);
+  assert.equal(audio.mimeType, "audio/ogg");
+  assert.deepEqual(Array.from(Buffer.from(audio.base64, "base64")), [79, 103, 103, 83]);
+  assert.equal(calls.length, 4);
+  assert.doesNotMatch(JSON.stringify(image), /test-access-token/);
+});
+
+test("WhatsApp media fetch rejects unknown messages, unsupported MIME types, large files, and external hosts", () => {
+  const row = [
+    new Date(), "201012345678", "inbound", "audio", "[audio message]",
+    "wamid.audio", "received", "12", "201012345678", "meta-audio-id",
+    "", false, new Date(), "", "", "",
+  ];
+  const sheet = createSheet([MESSAGE_HEADERS, row]);
+  const { context, calls } = createWhatsAppContext({
+    sheets: { "WhatsApp Messages": sheet },
+    fetch: () => httpResponse(200, {
+      url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/audio",
+      mime_type: "audio/ogg",
+      file_size: 16 * 1024 * 1024 + 1,
+    }),
+  });
+  assert.equal(
+    context.getWhatsAppMedia_("wamid.missing").code,
+    "WHATSAPP_MEDIA_NOT_FOUND",
+  );
+  assert.equal(context.getWhatsAppMedia_("wamid.audio").code, "WHATSAPP_MEDIA_TOO_LARGE");
+  assert.equal(calls.length, 1);
+
+  const external = createWhatsAppContext({
+    sheets: { "WhatsApp Messages": sheet },
+    fetch: () => httpResponse(200, {
+      url: "https://attacker.example/file",
+      mime_type: "audio/ogg",
+      file_size: 4,
+    }),
+  });
+  assert.throws(
+    () => external.context.getWhatsAppMedia_("wamid.audio"),
+    /invalid media URL/,
+  );
+  assert.equal(external.calls.length, 1);
+
+  const imageSheet = createSheet([
+    MESSAGE_HEADERS,
+    [
+      new Date(), "201012345678", "inbound", "image", "[image message]",
+      "wamid.bad-image", "received", "12", "201012345678", "meta-bad-image",
+      "", false, new Date(), "", "", "",
+    ],
+  ]);
+  const mismatched = createWhatsAppContext({
+    sheets: { "WhatsApp Messages": imageSheet },
+    fetch: (url) => url.endsWith("/meta-bad-image")
+      ? httpResponse(200, {
+        url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/image",
+        mime_type: "image/jpeg",
+        file_size: 3,
+      })
+      : httpResponse(200, {}, [0, 1, 2]),
+  });
+  assert.equal(
+    mismatched.context.getWhatsAppMedia_("wamid.bad-image").code,
+    "WHATSAPP_MEDIA_UNSUPPORTED",
+  );
+});
+
+test("manual WhatsApp image sending validates the file, recipient, reply window, and uploads media", () => {
+  const { context, calls } = createWhatsAppContext();
+  context.recordWhatsAppInboundMessage_({
+    id: "wamid.inbound",
+    from: "201012345678",
+    type: "text",
+    timestamp: String(Math.floor(Date.now() / 1000)),
+    text: { body: "Hello" },
+  }, "201012345678");
+  const jpeg = Buffer.from([255, 216, 255, 1]).toString("base64");
+  const result = context.sendWhatsAppImage_(
+    "+201012345678",
+    "image/jpeg",
+    jpeg,
+  );
+  assert.equal(result.success, true);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/123456789\/media$/);
+  assert.equal(calls[0].options.payload.type, "image/jpeg");
+  assert.equal(calls[0].options.payload.file.type, "image/jpeg");
+  assert.match(calls[1].url, /\/123456789\/messages$/);
+  const sentMessage = JSON.parse(calls[1].options.payload);
+  assert.equal(sentMessage.type, "image");
+  assert.equal(sentMessage.image.id, "media-image-id");
+  assert.equal("link" in sentMessage.image, false);
+
+  assert.throws(
+    () => context.sendWhatsAppImage_("+14155550123", "image/jpeg", jpeg),
+    /not in TEST_WHATSAPP_ALLOWED_RECIPIENTS/,
+  );
+  assert.throws(
+    () => context.sendWhatsAppImage_("+201012345678", "image/svg+xml", jpeg),
+    /PNG or JPEG/,
+  );
+  assert.equal(calls.length, 2);
 });
 
 test("outbound delivery status is phone-bound, monotonic, and idempotent on duplicates", () => {
@@ -455,10 +819,23 @@ test("inbox retains messages and adds conversation summaries and phone read acti
   assert.equal(inbox.conversations.length, 1);
   assert.deepEqual(
     Object.keys(inbox.conversations[0]).sort(),
-    ["phone", "name", "lastMessage", "lastMessageAt", "unreadCount", "lastInboundAt", "windowOpen"].sort(),
+    ["phone", "name", "lastMessage", "lastMessageType", "lastMessageAt", "unreadCount", "lastInboundAt", "windowOpen"].sort(),
   );
   assert.equal(inbox.conversations[0].unreadCount, 1);
   assert.equal(inbox.conversations[0].windowOpen, true);
+
+  const unauthorizedRow = new Array(MESSAGE_HEADERS.length).fill("");
+  unauthorizedRow[0] = new Date();
+  unauthorizedRow[1] = "14155550123";
+  unauthorizedRow[2] = "inbound";
+  unauthorizedRow[3] = "text";
+  unauthorizedRow[4] = "Not allowlisted";
+  unauthorizedRow[5] = "wamid.disallowed";
+  sheets.get("WhatsApp Messages").appendRow(unauthorizedRow);
+  const filteredInbox = context.getWhatsAppMessages_();
+  assert.equal(filteredInbox.messages.length, 1);
+  assert.equal(filteredInbox.messages[0].phone, "201012345678");
+
   const marked = context.markWhatsAppRead_("+201012345678");
   assert.equal(marked.success, true);
   assert.equal(marked.phone, "201012345678");
@@ -522,6 +899,41 @@ test("campaigns require recorded consent, approved templates, allowlist, automat
   assert.equal(calls.length, 1);
   assert.equal(sheets.get("WhatsApp Messages").data[1][3], "template");
 
+  const qrBase = {
+    ...base,
+    type: "qr_unsent",
+    templateName: "qr_test",
+    idempotencyKey: "qr-campaign-1",
+  };
+  context.getRosterSnapshot_ = () => [{
+    id: "12",
+    name: "   ",
+    phone: "+201012345678",
+    status: "active",
+  }];
+  assert.equal(
+    context.validateWhatsAppAutomationIntent_(qrBase).code,
+    "WHATSAPP_NAME_REQUIRED",
+  );
+  context.getRosterSnapshot_ = () => [{
+    id: "12",
+    name: "Test Servant",
+    phone: "+201012345678",
+    status: "active",
+  }];
+  const qrSent = context.runWhatsAppCampaign_(qrBase);
+  assert.equal(qrSent.success, true);
+  assert.equal(qrSent.sent, 1);
+  const qrPayload = JSON.parse(calls[1].options.payload);
+  assert.equal(qrPayload.template.name, "qr_test");
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(qrPayload.template.components)),
+    [{
+      type: "body",
+      parameters: [{ type: "text", text: "Test" }],
+    }],
+  );
+
   const schedule = context.installWhatsAppBirthdayTrigger();
   assert.equal(schedule.code, "WHATSAPP_SCHEDULING_DISABLED");
 });
@@ -580,6 +992,10 @@ test("birthday automation requires explicit schedule enablement and sends once p
   assert.equal(
     templateMessage.template.components[0].parameters[0].image.id,
     "media-image-id",
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(templateMessage.template.components[1].parameters)),
+    [{ type: "text", text: "Test" }],
   );
   const secondRun = context.sendWhatsAppBirthdayMessages_();
   assert.equal(secondRun.sent, 0);

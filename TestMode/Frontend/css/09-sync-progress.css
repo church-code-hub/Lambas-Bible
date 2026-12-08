@@ -247,7 +247,7 @@
   }
   .dashboard-layout-switcher button {
     min-width: 42px;
-    height: 35px;
+    height: 44px;
     gap: 4px;
   }
   .dashboard-actions-grid {
@@ -864,16 +864,14 @@
 }
 
 #dashboardView {
-  width: min(1440px, 100%);
+  width: min(1180px, 100%);
   min-height: calc(100dvh - var(--app-bar-height) - 48px);
   justify-content: flex-start;
-  padding-block: clamp(24px, 5vh, 58px);
+  padding-block: clamp(20px, 4vh, 40px);
 }
 
 .dashboard-welcome {
-  align-items: flex-start;
-  max-width: 760px;
-  margin-inline: 0;
+  max-width: 1180px;
   text-align: start;
 }
 
@@ -899,9 +897,9 @@
 }
 
 .dashboard-welcome-copy {
-  max-width: 48ch;
-  font-size: 15px;
-  line-height: 1.65;
+  max-width: 52ch;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .dashboard-heading-actions {
@@ -914,11 +912,11 @@
 }
 
 .dashboard-actions-grid .tile {
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--surface-solid) 76%, transparent);
+  border-radius: var(--app-tile-radius);
+  background: var(--glass-surface);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.1);
 }
 
 .dashboard-actions-grid .tile:hover {
@@ -938,10 +936,10 @@
   }
 
   .dashboard-welcome {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
   }
 
   .dashboard-welcome-copy {
-    font-size: 14px;
+    font-size: 13px;
   }
 }

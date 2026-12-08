@@ -1,42 +1,35 @@
 :root {
   color-scheme: dark;
   --app-bar-height: 64px;
-  --surface-solid: #172333;
-  --surface-minimal: #111827;
+  --surface-solid: #1b2938;
+  --surface-minimal: #111b28;
   --bg-gradient: linear-gradient(
-    135deg,
-    #111827 0%,
-    #172333 38%,
-    #182b31 72%,
-    #202332 100%
-  );
-  --login-video-overlay: linear-gradient(
-    135deg,
-    rgba(8, 15, 28, 0.78),
-    rgba(12, 24, 39, 0.55),
-    rgba(8, 15, 28, 0.82)
+    180deg,
+    #111b28 0%,
+    #142232 55%,
+    #182b38 100%
   );
   --app-bar-bg: linear-gradient(
     110deg,
-    rgba(14, 32, 46, 0.97),
-    rgba(31, 52, 55, 0.96)
+    rgba(17, 29, 42, 0.98),
+    rgba(24, 42, 54, 0.98)
   );
-  --card-bg: rgba(24, 36, 49, 0.28);
-  --card-border: rgba(255, 255, 255, 0.28);
+  --card-bg: rgba(27, 41, 56, 0.96);
+  --card-border: rgba(190, 207, 222, 0.16);
   --text-main: #f8fafc;
-  --text-sub: #bac5d2;
+  --text-sub: #b6c3d1;
   --accent-gold: #f5bd55;
   --accent-gold-hover: #e9a92f;
   --startup-gold-soft: rgba(245, 189, 85, 0.22);
   --startup-gold-medium: rgba(245, 189, 85, 0.45);
   --startup-gold-strong: rgba(245, 189, 85, 0.75);
-  --input-bg: rgba(19, 30, 43, 0.38);
-  --chip-bg: rgba(255, 255, 255, 0.075);
-  --chip-border: rgba(255, 255, 255, 0.2);
-  --glass-surface: rgba(255, 255, 255, 0.075);
-  --glass-edge: rgba(255, 255, 255, 0.34);
+  --input-bg: #142231;
+  --chip-bg: rgba(255, 255, 255, 0.055);
+  --chip-border: rgba(190, 207, 222, 0.2);
+  --glass-surface: rgba(27, 41, 56, 0.96);
+  --glass-edge: rgba(190, 207, 222, 0.2);
   --loader-backdrop: rgba(16, 25, 38, 0.46);
-  --glass-blur: 32px;
+  --glass-blur: 12px;
   --loader-gradient: linear-gradient(
     135deg,
     rgba(36, 151, 255, 0.18),
@@ -60,10 +53,10 @@
     inset 0 1px 2px rgba(255, 255, 255, 0.42),
     inset 0 -1px 2px rgba(255, 255, 255, 0.08), 0 8px 22px rgba(0, 0, 0, 0.24);
   --select-option-bg: #1c2a36;
-  --shadow: 0 26px 56px -18px rgba(0, 0, 0, 0.42);
+  --shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.42);
   --app-card-radius: 18px;
-  --app-tile-radius: 24px;
-  --app-control-radius: 13px;
+  --app-tile-radius: 18px;
+  --app-control-radius: 12px;
 }
 
 [data-corners="soft"] {
@@ -144,19 +137,13 @@ body.theme-light,
   --surface-solid: #edf3f7;
   --surface-minimal: #f4f5f2;
   --bg-gradient: linear-gradient(135deg, #edf3f7 0%, #f4f5f2 48%, #e8f1f2 100%);
-  --login-video-overlay: linear-gradient(
-    135deg,
-    rgba(237, 243, 247, 0.74),
-    rgba(244, 245, 242, 0.62),
-    rgba(232, 241, 242, 0.78)
-  );
   --app-bar-bg: linear-gradient(
     110deg,
     rgba(250, 253, 255, 0.98),
     rgba(231, 242, 240, 0.97)
   );
-  --card-bg: rgba(255, 255, 255, 0.32);
-  --card-border: rgba(255, 255, 255, 0.82);
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --card-border: rgba(50, 71, 88, 0.14);
   --text-main: #1c2a36;
   --text-sub: #5f7180;
   --accent-gold: #a96516;
@@ -164,13 +151,13 @@ body.theme-light,
   --startup-gold-soft: rgba(169, 101, 22, 0.2);
   --startup-gold-medium: rgba(169, 101, 22, 0.4);
   --startup-gold-strong: rgba(169, 101, 22, 0.72);
-  --input-bg: rgba(255, 255, 255, 0.52);
+  --input-bg: #ffffff;
   --chip-bg: rgba(255, 255, 255, 0.3);
   --chip-border: rgba(50, 71, 88, 0.15);
-  --glass-surface: rgba(255, 255, 255, 0.22);
-  --glass-edge: rgba(255, 255, 255, 0.78);
-  --loader-backdrop: rgba(232, 240, 244, 0.46);
-  --glass-blur: 32px;
+  --glass-surface: rgba(255, 255, 255, 0.94);
+  --glass-edge: rgba(50, 71, 88, 0.16);
+  --loader-backdrop: rgba(232, 240, 244, 0.72);
+  --glass-blur: 12px;
   --loader-gradient: linear-gradient(
     135deg,
     rgba(70, 164, 255, 0.2),
@@ -195,7 +182,7 @@ body.theme-light,
     inset 0 -1px 2px rgba(255, 255, 255, 0.28),
     0 8px 22px rgba(37, 61, 76, 0.18);
   --select-option-bg: #ffffff;
-  --shadow: 0 24px 52px -20px rgba(37, 61, 76, 0.24);
+  --shadow: 0 16px 36px -16px rgba(37, 61, 76, 0.2);
 }
 
 :root[data-palette="midnight"][data-theme="dark"],
@@ -333,6 +320,18 @@ body[data-visual-style="minimal"] {
   margin: 0;
   padding: 0;
   -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent-gold);
+  outline-offset: 3px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 [hidden] {
   display: none !important;
@@ -550,8 +549,8 @@ body {
   width: clamp(220px, 38vw, 480px);
   aspect-ratio: 1;
   border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.8;
+  filter: blur(64px);
+  opacity: 0.38;
 }
 
 .ambient-blob-pink {

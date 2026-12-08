@@ -1,4 +1,4 @@
-/* Glass Top App Bar */
+/* Test Mode app bar */
 .top-app-bar {
   position: fixed;
   top: 0;
@@ -6,8 +6,6 @@
   right: 0;
   height: 64px;
   background: var(--app-bar-bg);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
   color: var(--text-main);
   display: flex;
   align-items: center;
@@ -16,18 +14,7 @@
   z-index: 1000;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
   border-bottom: 1px solid var(--card-border);
-  animation: slideDownBar 0.35s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-}
-
-@keyframes slideDownBar {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 1;
-  }
+  animation: none;
 }
 
 .top-app-bar .brand {
@@ -56,10 +43,10 @@
 
 .test-mode-indicator {
   padding: 4px 7px;
-  border: 1px solid #e8a43a;
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 48%, transparent);
   border-radius: 999px;
-  background: rgba(232, 164, 58, 0.16);
-  color: #ffd58a;
+  background: color-mix(in srgb, var(--accent-gold) 14%, transparent);
+  color: var(--accent-gold);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -67,11 +54,29 @@
 }
 
 .test-mode-return {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  padding: 0 13px;
+  border: 1px solid var(--chip-border);
+  border-radius: var(--app-control-radius);
+  background: var(--glass-surface);
   color: var(--text-main);
   font-size: 12px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease;
+}
+
+.test-mode-return:hover {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
 }
 
 .top-actions {
@@ -100,8 +105,6 @@
   );
   color: var(--text-main);
   box-shadow: var(--icon-glass-shadow);
-  backdrop-filter: blur(18px) saturate(155%);
-  -webkit-backdrop-filter: blur(18px) saturate(155%);
   cursor: pointer;
   transition:
     border-color 180ms ease,
@@ -215,8 +218,6 @@
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.32),
     var(--icon-glass-shadow);
-  backdrop-filter: blur(32px) saturate(165%);
-  -webkit-backdrop-filter: blur(32px) saturate(165%);
   transform-origin: top right;
   animation: toolbarMenuIn 160ms ease-out;
 }
@@ -425,8 +426,6 @@
   border-radius: var(--app-card-radius);
   background: var(--panel-gradient), var(--glass-surface);
   box-shadow: var(--icon-glass-shadow);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
 }
 .app-preference-group h3 {
   margin-bottom: 12px;

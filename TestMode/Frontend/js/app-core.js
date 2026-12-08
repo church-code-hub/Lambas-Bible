@@ -538,6 +538,8 @@ async function performApiCall(
     "send_whatsapp_qr",
     "send_whatsapp_qr_all",
     "send_whatsapp_text",
+    "send_whatsapp_image",
+    "get_whatsapp_media",
   ].includes(action)
     ? 180000
     : 30000;
@@ -561,6 +563,7 @@ async function performApiCall(
     "send_whatsapp_qr",
     "send_whatsapp_qr_all",
     "send_whatsapp_text",
+    "send_whatsapp_image",
   ].includes(action);
   const finishUserAction =
     isUserAction && !isBackgroundRevalidation ? beginUserActionRequest() : null;

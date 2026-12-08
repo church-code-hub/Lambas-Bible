@@ -390,12 +390,16 @@ function doPost(e) {
       result = getRosterManagement_();
     } else if (action === "get_whatsapp_messages") {
       result = getWhatsAppMessages_();
+    } else if (action === "get_whatsapp_media") {
+      result = getWhatsAppMedia_(data.messageId);
     } else if (action === "mark_whatsapp_read") {
       result = markWhatsAppRead_(data.phone);
     } else if (action === "mark_whatsapp_messages_read") {
       result = markWhatsAppMessagesRead_(data.messageIds);
     } else if (action === "send_whatsapp_text") {
       result = sendWhatsAppText_(data.phone, data.message);
+    } else if (action === "send_whatsapp_image") {
+      result = sendWhatsAppImage_(data.phone, data.mimeType, data.base64);
     } else if (action === "send_whatsapp_template") {
       result = sendWhatsAppTemplate_(
         data.phone,
@@ -1728,6 +1732,16 @@ function validateWhatsAppAutomationIntent_(data) {
   const campaignTypes = ["qr_unsent", "checkout_all", "birthday"];
   const validation = validateWhatsAppCampaignRequest_(payload, campaignTypes);
   if (!validation.success) return validation;
+  if (
+    validation.type === "qr_unsent" &&
+    !getWhatsAppCampaignFirstName_(validation.personId)
+  ) {
+    return {
+      success: false,
+      code: "WHATSAPP_NAME_REQUIRED",
+      message: "The Test Mode contact needs a first name for this template.",
+    };
+  }
   if (payload.optedIn !== true || !isWhatsAppConsentGranted_(validation.personId)) {
     return {
       success: false,
@@ -1805,6 +1819,24 @@ function validateWhatsAppCampaignRequest_(payload, campaignTypes) {
 function runWhatsAppCampaign_(payload) {
   const intent = validateWhatsAppAutomationIntent_(payload);
   if (!intent.success) return intent;
+  const template = {
+    name: intent.templateName,
+    language: { code: validWhatsAppLanguage_(payload.language) || "en" },
+  };
+  if (intent.type === "qr_unsent") {
+    const firstName = getWhatsAppCampaignFirstName_(intent.personId);
+    if (!firstName) {
+      return {
+        success: false,
+        code: "WHATSAPP_NAME_REQUIRED",
+        message: "The Test Mode contact needs a first name for this template.",
+      };
+    }
+    template.components = [{
+      type: "body",
+      parameters: [{ type: "text", text: firstName }],
+    }];
+  }
   const config = getWhatsAppConfig_();
   if (config.automationEnabled !== "true") {
     return {
@@ -1828,10 +1860,7 @@ function runWhatsAppCampaign_(payload) {
   try {
     const result = sendWhatsAppApiMessage_(intent.recipient, {
       type: "template",
-      template: {
-        name: intent.templateName,
-        language: { code: validWhatsAppLanguage_(payload.language) || "en" },
-      },
+      template,
     });
     markWhatsAppIdempotencySent_(reservation.key);
     return { success: true, sent: 1, skipped: 0, failures: [], messageId: result.messageId };
@@ -1857,6 +1886,20 @@ function getWhatsAppCampaignRecipient_(personId) {
   if (!person || String(person.status || "").toLowerCase() === "inactive") return "";
   const config = getWhatsAppConfig_();
   return normalizeWhatsAppPhone_(person.phone, config.defaultCountryCode);
+}
+
+function getWhatsAppCampaignFirstName_(personId) {
+  const roster = getRosterSnapshot_() || [];
+  const person = roster.find((entry) =>
+    String(entry.id || "").trim() === personId &&
+    String(entry.status || "").toLowerCase() !== "inactive"
+  );
+  return person ? getWhatsAppFirstName_(person.name) : "";
+}
+
+function getWhatsAppFirstName_(name) {
+  const trimmedName = String(name || "").trim();
+  return trimmedName ? trimmedName.split(/\s+/)[0] : "";
 }
 
 function isWhatsAppAutomationConfigured_(config) {
@@ -1988,6 +2031,15 @@ function safeBackendErrorMessage_(error, action) {
 }
 
 const WHATSAPP_BATCH_SIZE_ = 25;
+const WHATSAPP_MAX_IMAGE_BYTES_ = 5 * 1024 * 1024;
+const WHATSAPP_MAX_AUDIO_BYTES_ = 16 * 1024 * 1024;
+const WHATSAPP_AUDIO_MIME_TYPES_ = [
+  "audio/aac",
+  "audio/amr",
+  "audio/mp4",
+  "audio/mpeg",
+  "audio/ogg",
+];
 
 function getWhatsAppConfig_() {
   const properties = getTestScriptProperties_();
@@ -2084,7 +2136,11 @@ function parseWhatsAppApiResponse_(response, operation) {
   return body;
 }
 
-function uploadWhatsAppImage_(blob, name) {
+function uploadWhatsAppImage_(blob, name, mimeTypeValue) {
+  const mimeType = String(mimeTypeValue || "image/png").toLowerCase();
+  if (!["image/png", "image/jpeg"].includes(mimeType)) {
+    throw new Error("Only PNG and JPEG images can be uploaded.");
+  }
   const config = requireWhatsAppConfig_(["accessToken", "phoneNumberId"]);
   const response = UrlFetchApp.fetch(
     whatsappGraphUrl_(config, config.phoneNumberId + "/media"),
@@ -2093,7 +2149,7 @@ function uploadWhatsAppImage_(blob, name) {
       headers: { Authorization: "Bearer " + config.accessToken },
       payload: {
         messaging_product: "whatsapp",
-        type: "image/png",
+        type: mimeType,
         file: blob.setName(name || "image.png"),
       },
       muteHttpExceptions: true,
@@ -2104,10 +2160,64 @@ function uploadWhatsAppImage_(blob, name) {
   return result.id;
 }
 
+function sendWhatsAppImage_(phone, mimeTypeValue, base64Value) {
+  const config = requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+    "allowedRecipients",
+  ]);
+  const recipient = assertWhatsAppRecipientAllowed_(phone, config);
+  const mimeType = String(mimeTypeValue || "").toLowerCase();
+  if (!["image/png", "image/jpeg"].includes(mimeType)) {
+    throw new Error("Choose a PNG or JPEG image.");
+  }
+  const base64 = String(base64Value || "");
+  const maxBytes = WHATSAPP_MAX_IMAGE_BYTES_;
+  const maxBase64Length = Math.ceil(maxBytes / 3) * 4;
+  if (
+    !base64 ||
+    base64.length > maxBase64Length ||
+    base64.length % 4 !== 0 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)
+  ) {
+    throw new Error("The selected image is invalid or exceeds 5 MB.");
+  }
+  let bytes;
+  try {
+    bytes = Utilities.base64Decode(base64);
+  } catch (error) {
+    throw new Error("The selected image could not be decoded.");
+  }
+  if (!bytes.length || bytes.length > maxBytes) {
+    throw new Error("The selected image is empty or exceeds 5 MB.");
+  }
+  const startsWith = (signature) =>
+    signature.every((value, index) => (bytes[index] & 255) === value);
+  const signatureMatches = mimeType === "image/png"
+    ? startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    : startsWith([0xff, 0xd8, 0xff]);
+  if (!signatureMatches) {
+    throw new Error("The image content does not match its file type.");
+  }
+  assertWhatsAppFreeFormWindow_(recipient);
+  const filename = mimeType === "image/png"
+    ? "whatsapp-image.png"
+    : "whatsapp-image.jpg";
+  const mediaId = uploadWhatsAppImage_(
+    Utilities.newBlob(bytes, mimeType, filename),
+    filename,
+    mimeType,
+  );
+  return sendWhatsAppApiMessage_(recipient, {
+    type: "image",
+    image: { id: mediaId },
+  });
+}
+
 function sendWhatsAppApiMessage_(recipient, message) {
   const config = requireWhatsAppConfig_(["accessToken", "phoneNumberId", "allowedRecipients"]);
   const normalizedRecipient = assertWhatsAppRecipientAllowed_(recipient, config);
-  if (message && message.type === "text")
+  if (message && ["text", "image"].includes(message.type))
     assertWhatsAppFreeFormWindow_(normalizedRecipient);
   try {
     const response = UrlFetchApp.fetch(
@@ -2168,6 +2278,14 @@ function sendWhatsAppQrForPerson_(person, phone) {
     "allowedRecipients",
   ]);
   const recipient = assertWhatsAppRecipientAllowed_(phone, config);
+  if (!isWhatsAppConsentGranted_(String(person.id || ""))) {
+    const error = new Error(
+      "Recipient consent is not recorded for this test contact.",
+    );
+    error.code = "WHATSAPP_OPT_IN_REQUIRED";
+    throw error;
+  }
+  assertWhatsAppFreeFormWindow_(recipient);
   const fileId = String(person.fileId || "").trim();
   if (!fileId) throw new Error("This servant does not have a generated QR card yet.");
   const file = DriveApp.getFileById(fileId);
@@ -2228,7 +2346,11 @@ function sendWhatsAppQrToServant_(id, phone, adminEmail) {
     console.error("Could not send servant QR through WhatsApp.", error);
     return {
       success: false,
-      code: "WHATSAPP_SEND_FAILED",
+      code: ["WHATSAPP_OPT_IN_REQUIRED", "WHATSAPP_TEMPLATE_REQUIRED"].includes(
+        error && error.code,
+      )
+        ? error.code
+        : "WHATSAPP_SEND_FAILED",
       message: safeBackendErrorMessage_(error, "WhatsApp QR"),
     };
   }
@@ -2262,6 +2384,11 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
       summary.skipped++;
       return;
     }
+    if (!getWhatsAppFreeFormWindowStart_(person.phone)) {
+      summary.skipped++;
+      return;
+    }
+    let reservationKey = "";
     try {
       const state = reserveWhatsAppIdempotency_(
         "WHATSAPP_QR_CAMPAIGN_" + batchKey + "_" + String(person.id),
@@ -2270,6 +2397,7 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
         summary.skipped++;
         return;
       }
+      reservationKey = state.key;
       const fileMatch = person.driveUrl.match(/\/d\/([A-Za-z0-9_-]+)/) ||
         person.driveUrl.match(/[?&]id=([A-Za-z0-9_-]+)/);
       if (!fileMatch) throw new Error("QR card file is missing.");
@@ -2280,6 +2408,7 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
       markWhatsAppIdempotencySent_(state.key);
       summary.sent++;
     } catch (error) {
+      if (reservationKey) releaseWhatsAppIdempotency_(reservationKey);
       summary.failed++;
       if (summary.failures.length < 5) {
         summary.failures.push({
@@ -2630,10 +2759,13 @@ function safeWhatsAppCell_(value) {
 }
 
 function getLatestInboundDateFromRows_(rows, phone) {
+  const defaultCountryCode = getWhatsAppConfig_().defaultCountryCode;
+  const normalizedPhone = normalizeWhatsAppPhone_(phone, defaultCountryCode);
+  if (!normalizedPhone) return null;
   let latest = null;
   rows.forEach((row) => {
     if (String(row[2] || "") !== "inbound" ||
-        normalizeWhatsAppPhone_(row[1], getWhatsAppConfig_().defaultCountryCode) !== phone)
+        normalizeWhatsAppPhone_(row[1], defaultCountryCode) !== normalizedPhone)
       return;
     const value = row[0] instanceof Date ? row[0] : new Date(row[0]);
     if (!Number.isNaN(value.getTime()) && (!latest || value > latest)) latest = value;
@@ -2647,10 +2779,17 @@ function getLatestInboundAt_(phone) {
   return getLatestInboundDateFromRows_(rows, phone);
 }
 
-function assertWhatsAppFreeFormWindow_(phone) {
+function getWhatsAppFreeFormWindowStart_(phone) {
   const latest = getLatestInboundAt_(phone);
   const age = latest ? Date.now() - latest.getTime() : Number.POSITIVE_INFINITY;
-  if (!latest || age < 0 || age >= 24 * 60 * 60 * 1000) {
+  return latest && age >= 0 && age < 24 * 60 * 60 * 1000
+    ? latest
+    : null;
+}
+
+function assertWhatsAppFreeFormWindow_(phone) {
+  const latest = getWhatsAppFreeFormWindowStart_(phone);
+  if (!latest) {
     const error = new Error(
       "The 24-hour customer-service window has expired; send an approved template instead.",
     );
@@ -2780,12 +2919,21 @@ function getWhatsAppMessages_() {
   if (!sheet || sheet.getLastRow() < 2)
     return { success: true, messages: [], conversations: [] };
   sheet = getWhatsAppMessagesSheet_();
+  const config = getWhatsAppConfig_();
+  const allowedRecipients = getWhatsAppAllowedRecipients_(config);
   const headers = whatsappHeaderColumnMap_(sheet);
   const lastRow = sheet.getLastRow();
-  const rows = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
+  const rows = sheet
+    .getRange(2, 1, lastRow - 1, sheet.getLastColumn())
+    .getValues()
+    .filter((row) =>
+      allowedRecipients.has(
+        normalizeWhatsAppPhone_(row[headers.Phone], config.defaultCountryCode),
+      )
+    );
   const namesByPhone = new Map(
     (getRosterSnapshot_() || []).map((person) => [
-      normalizeWhatsAppPhone_(person.phone, getWhatsAppConfig_().defaultCountryCode),
+      normalizeWhatsAppPhone_(person.phone, config.defaultCountryCode),
       person.name,
     ]),
   );
@@ -2796,7 +2944,7 @@ function getWhatsAppMessages_() {
         : String(row[headers["Received At"]] || ""),
       phone: String(row[headers.Phone] || ""),
       name: namesByPhone.get(
-        normalizeWhatsAppPhone_(row[headers.Phone], getWhatsAppConfig_().defaultCountryCode),
+        normalizeWhatsAppPhone_(row[headers.Phone], config.defaultCountryCode),
       ) || "",
       direction: String(row[headers.Direction] || ""),
       type: String(row[headers["Message Type"]] || ""),
@@ -2829,6 +2977,7 @@ function getWhatsAppMessages_() {
         phone,
         name: message.name,
         lastMessage: message.message,
+        lastMessageType: message.type,
         lastMessageAt: message.timestamp,
         unreadCount: 0,
         lastInboundAt: "",
@@ -2850,6 +2999,7 @@ function getWhatsAppMessages_() {
       phone: conversation.phone,
       name: conversation.name,
       lastMessage: conversation.lastMessage,
+      lastMessageType: conversation.lastMessageType,
       lastMessageAt: conversation.lastMessageAt,
       unreadCount: conversation.unreadCount,
       lastInboundAt: conversation.lastInboundAt,
@@ -2863,6 +3013,160 @@ function getWhatsAppMessages_() {
     .sort((a, b) => b._sort - a._sort)
     .map(({ _sort, ...conversation }) => conversation);
   return { success: true, messages, conversations };
+}
+
+function whatsappMediaBytesMatchMime_(mimeType, bytes) {
+  const byte = (index) => (bytes[index] || 0) & 255;
+  const startsWith = (signature) =>
+    signature.every((value, index) => byte(index) === value);
+  const startsWithAscii = (value) =>
+    startsWith(Array.from(value, (character) => character.charCodeAt(0)));
+
+  if (mimeType === "image/png")
+    return startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (mimeType === "image/jpeg")
+    return startsWith([0xff, 0xd8, 0xff]);
+  if (mimeType === "audio/ogg")
+    return startsWithAscii("OggS");
+  if (mimeType === "audio/mp4")
+    return bytes.length >= 8 &&
+      [0x66, 0x74, 0x79, 0x70].every((value, index) => byte(index + 4) === value);
+  if (mimeType === "audio/mpeg")
+    return startsWithAscii("ID3") ||
+      (byte(0) === 0xff && (byte(1) & 0xe0) === 0xe0);
+  if (mimeType === "audio/aac")
+    return byte(0) === 0xff && (byte(1) & 0xf6) === 0xf0;
+  if (mimeType === "audio/amr")
+    return startsWithAscii("#!AMR");
+  return false;
+}
+
+function getWhatsAppMedia_(messageIdValue) {
+  const messageId = String(messageIdValue || "").trim();
+  if (!/^[A-Za-z0-9._:-]{1,256}$/.test(messageId)) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_NOT_FOUND",
+      message: "Media message not found.",
+    };
+  }
+  const config = requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+    "allowedRecipients",
+  ]);
+  const existingSheet = getTestSpreadsheet_().getSheetByName("WhatsApp Messages");
+  if (!existingSheet || existingSheet.getLastRow() < 2) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_NOT_FOUND",
+      message: "Media message not found.",
+    };
+  }
+  const sheet = getWhatsAppMessagesSheet_();
+  const headers = whatsappHeaderColumnMap_(sheet);
+  const rows = getWhatsAppMessageRows_(sheet);
+  const messageIdColumn = headers["WhatsApp Message ID"];
+  const row = rows.find((item) => String(item[messageIdColumn] || "") === messageId);
+  if (!row) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_NOT_FOUND",
+      message: "Media message not found.",
+    };
+  }
+  const type = String(row[headers["Message Type"]] || "").toLowerCase();
+  const mediaId = String(row[headers["Media Reference"]] || "").trim();
+  if (
+    !["image", "audio"].includes(type) ||
+    !/^[A-Za-z0-9._:-]{1,256}$/.test(mediaId)
+  ) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_UNSUPPORTED",
+      message: "This media type cannot be previewed.",
+    };
+  }
+  assertWhatsAppRecipientAllowed_(row[headers.Phone], config);
+
+  const metadataResponse = UrlFetchApp.fetch(
+    whatsappGraphUrl_(config, encodeURIComponent(mediaId)),
+    {
+      method: "get",
+      headers: { Authorization: "Bearer " + config.accessToken },
+      muteHttpExceptions: true,
+    },
+  );
+  const metadata = parseWhatsAppApiResponse_(metadataResponse, "media metadata");
+  const mimeType = String(metadata.mime_type || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  const maxBytes = type === "image"
+    ? WHATSAPP_MAX_IMAGE_BYTES_
+    : WHATSAPP_MAX_AUDIO_BYTES_;
+  const fileSize = Number(metadata.file_size);
+  const supportedMimeType = type === "image"
+    ? ["image/jpeg", "image/png"].includes(mimeType)
+    : WHATSAPP_AUDIO_MIME_TYPES_.includes(mimeType);
+  if (!supportedMimeType) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_UNSUPPORTED",
+      message: "This media type cannot be previewed.",
+    };
+  }
+  if (!Number.isFinite(fileSize) || fileSize < 1 || fileSize > maxBytes) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_TOO_LARGE",
+      message: "This media file exceeds the preview size limit.",
+    };
+  }
+  const mediaUrl = String(metadata.url || "");
+  const hostMatch = mediaUrl.match(/^https:\/\/([a-z0-9.-]+)(?::443)?\//i);
+  const host = hostMatch ? hostMatch[1].toLowerCase() : "";
+  if (
+    !host ||
+    !(
+      host === "fbsbx.com" ||
+      host.endsWith(".fbsbx.com") ||
+      host === "fbcdn.net" ||
+      host.endsWith(".fbcdn.net")
+    )
+  ) {
+    throw new Error("WhatsApp returned an invalid media URL.");
+  }
+  const mediaResponse = UrlFetchApp.fetch(mediaUrl, {
+    method: "get",
+    headers: { Authorization: "Bearer " + config.accessToken },
+    followRedirects: false,
+    muteHttpExceptions: true,
+  });
+  const mediaStatus = mediaResponse.getResponseCode();
+  if (mediaStatus < 200 || mediaStatus >= 300) {
+    throw new Error(`WhatsApp media download failed (HTTP ${mediaStatus}).`);
+  }
+  const bytes = mediaResponse.getBlob().getBytes();
+  if (!bytes.length || bytes.length > maxBytes) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_TOO_LARGE",
+      message: "This media file exceeds the preview size limit.",
+    };
+  }
+  if (!whatsappMediaBytesMatchMime_(mimeType, bytes)) {
+    return {
+      success: false,
+      code: "WHATSAPP_MEDIA_UNSUPPORTED",
+      message: "WhatsApp media content does not match its file type.",
+    };
+  }
+  return {
+    success: true,
+    mimeType,
+    base64: Utilities.base64Encode(bytes),
+  };
 }
 
 function sendWhatsAppBirthdayMessages_() {
@@ -2911,6 +3215,7 @@ function sendWhatsAppBirthdayMessages_() {
     const recipient = normalizeWhatsAppPhone_(person.phone, config.defaultCountryCode);
     if (
       !recipient ||
+      !getWhatsAppFirstName_(person.name) ||
       !getWhatsAppAllowedRecipients_(config).has(recipient) ||
       !isWhatsAppConsentGranted_(String(person.id))
     ) {
@@ -2924,7 +3229,12 @@ function sendWhatsAppBirthdayMessages_() {
       skipped++;
       return;
     }
-    sendablePeople.push({ person, recipient, stateKey: state.key });
+    sendablePeople.push({
+      person,
+      firstName: getWhatsAppFirstName_(person.name),
+      recipient,
+      stateKey: state.key,
+    });
   });
   if (!sendablePeople.length) return { success: true, sent: 0, skipped };
   let mediaId;
@@ -2946,7 +3256,7 @@ function sendWhatsAppBirthdayMessages_() {
   }
   let sent = 0;
   const failures = [];
-  sendablePeople.forEach(({ person, recipient, stateKey }) => {
+  sendablePeople.forEach(({ person, firstName, recipient, stateKey }) => {
     try {
       sendWhatsAppApiMessage_(recipient, {
         type: "template",
@@ -2960,7 +3270,7 @@ function sendWhatsAppBirthdayMessages_() {
             },
             {
               type: "body",
-              parameters: [{ type: "text", text: String(person.name || "") }],
+              parameters: [{ type: "text", text: firstName }],
             },
           ],
         },

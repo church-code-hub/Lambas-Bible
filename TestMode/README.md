@@ -99,15 +99,39 @@ Birthday campaigns additionally need `TEST_WHATSAPP_BIRTHDAY_TEMPLATE_NAME`,
 must be approved and match the `birthday` entry in the template map. The
 scheduled trigger is not installed automatically; review the Test Mode
 configuration before running `installWhatsAppBirthdayTrigger`.
+Both the `birthday` and `qr_unsent` template bodies use one positional
+placeholder, `{{1}}`, which the sender fills with the contact's first name.
+The birthday template also needs an image header. The media uploaded while
+creating the Meta template is a review example; the birthday sender still
+uploads the image identified by `TEST_WHATSAPP_BIRTHDAY_IMAGE_ID` when it sends.
+The `qr_unsent` template is a text notice; QR-card delivery itself sends the
+generated card image through the separate QR-send path.
 
 The allowlist is an additional Test Mode safety boundary, not a replacement
-for recipient consent. Template and campaign sends require a matching active
-Test Mode contact and an opted-in row in the test-only `WhatsApp Consent`
-sheet. QR bulk sends process up to 25 contacts per request and can be
-continued from the inbox. Free-form replies are rejected after the 24-hour
-window; choose an approved template and enter any required template variables
-one per line.
+for recipient consent. Template, campaign, and QR-card sends require a matching
+active Test Mode contact and an opted-in row in the test-only `WhatsApp Consent`
+sheet. QR-card image sends are also restricted to WhatsApp's open 24-hour
+customer-service window; individual sends are rejected and bulk sends skip
+contacts whose window is closed. The `qr_unsent` template remains a separate
+text notice, not QR-card delivery. QR bulk sends process up to 25 contacts per
+request and can be continued from the inbox. Free-form replies are rejected
+after the 24-hour window; choose an approved template and enter any required
+template variables one per line.
 The bulk QR and birthday controls require the Test Mode spreadsheet owner.
+
+### Inbox images and audio
+
+Servants' inbound JPEG/PNG images and supported audio messages (AAC, AMR, MP4,
+MPEG, and OGG) can be previewed from the conversation. Media is fetched from
+Meta only after an administrator selects the preview control; the access token
+stays server-side, and the media bytes are held in page memory only. Preview
+limits are 5 MiB for images and 16 MiB for audio.
+
+During an open 24-hour reply window, the inbox can send a PNG or JPEG image up
+to 5 MiB to the selected, allowlisted test recipient. The image button sends
+the selected image without a caption. Sending an image outside the reply window
+is blocked; use an approved template instead. This feature adds no Script
+Properties and does not change production WhatsApp behavior.
 
 ### Signed webhook gateway
 
@@ -230,15 +254,16 @@ notification UI, and PWA manifest use those existing files. Replace the
 provided files only after the owner supplies approved replacement artwork,
 preserving the current filenames and dimensions where possible.
 
-The supplied Test Mode video is `Frontend/Assets/video.mp4` and plays muted,
-inline, and on loop behind the sign-in view. A tinted overlay blends it with
-the current design, and the full-screen login surface blocks interaction with
-app controls beneath it. The video is not precached by the service worker, so
-playback requires a network connection; it is hidden when reduced motion is
-preferred.
+The sign-in view uses a lightweight, theme-aware CSS backdrop and a contained
+login panel. The full-screen sign-in surface keeps the underlying app
+inaccessible until sign-in; the background does not autoplay media.
+`Frontend/Assets/video.mp4` remains in the repository but is not requested by
+the Test Mode page or precached by its service worker.
 
-The dashboard keeps the existing one-, two-, and three-column layouts and
-provides a **Customize Dashboard** editor. A signed-in Test Mode account can
+The shared Test Mode interface uses consistent surfaces, control sizes, focus
+states, and spacing across its header, dashboard, and forms. The dashboard
+keeps the existing one-, two-, and three-column layouts and provides a
+**Customize Dashboard** editor. A signed-in Test Mode account can
 reorder its action shortcuts using pointer dragging or the move buttons and
 resize tiles. On touch screens, press and hold an enabled shortcut to open the
 editor. Dashboard area filters organize the unchanged shortcuts by attendance,

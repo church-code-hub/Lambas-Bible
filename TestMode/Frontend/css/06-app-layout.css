@@ -94,7 +94,13 @@
   overflow: auto;
   padding: clamp(20px, 5vw, 48px);
   isolation: isolate;
-  background: var(--bg-gradient);
+  background:
+    radial-gradient(
+      circle at 82% 18%,
+      color-mix(in srgb, var(--accent-gold) 12%, transparent),
+      transparent 30rem
+    ),
+    var(--bg-gradient);
   pointer-events: auto;
   text-align: center;
 }
@@ -104,41 +110,21 @@
   z-index: 1;
   inset: 0;
   background:
-    var(--login-video-overlay),
-    radial-gradient(ellipse at 18% 24%, var(--blob-blue), transparent 42%),
-    radial-gradient(ellipse at 78% 74%, var(--blob-violet), transparent 44%);
+    radial-gradient(ellipse at 12% 90%, var(--blob-blue), transparent 44%),
+    radial-gradient(ellipse at 90% 8%, var(--blob-violet), transparent 38%);
   content: "";
   pointer-events: none;
-}
-
-.login-background-video {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.62;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .login-background-video {
-    display: none;
-  }
 }
 
 .login-panel {
   position: relative;
   z-index: 2;
-  width: min(100%, 430px);
+  width: min(100%, 460px);
   padding: clamp(24px, 5vw, 38px);
-  border: 1px solid var(--glass-edge);
-  border-radius: 28px;
-  background: color-mix(in srgb, var(--glass-surface) 86%, transparent);
+  border: 1px solid var(--card-border);
+  border-radius: var(--app-card-radius);
+  background: var(--glass-surface);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
 }
 
 .login-mark {
@@ -172,6 +158,26 @@
   color: var(--text-main);
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.65;
+}
+
+.login-error {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(185, 28, 28, 0.24);
+  border-radius: var(--app-control-radius);
+  background: rgba(185, 28, 28, 0.08);
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+[data-theme="dark"] .login-error {
+  border-color: rgba(248, 113, 113, 0.28);
+  background: rgba(248, 113, 113, 0.1);
+  color: #fecaca;
 }
 
 .login-signin {

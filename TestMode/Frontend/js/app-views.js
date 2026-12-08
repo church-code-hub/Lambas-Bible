@@ -3570,6 +3570,8 @@ function resetView(viewId) {
     document.getElementById("shareResults").innerHTML = "";
   } else if (viewId === "whatsAppView") {
     document.getElementById("whatsAppMessages").replaceChildren();
+    if (typeof whatsAppClearMediaState === "function")
+      whatsAppClearMediaState();
   } else if (viewId === "attendanceReportView") {
     attendanceReportRequestId++;
     attendanceReportTab = "attendance";

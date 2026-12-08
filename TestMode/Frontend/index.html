@@ -47,7 +47,7 @@
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#0d1b2a" />
     <link rel="apple-touch-icon" href="Assets/icons/icon-192.png" />
-    <link rel="stylesheet" href="./css/styles.css?v=94" />
+    <link rel="stylesheet" href="./css/styles.css?v=98" />
   </head>
   <body data-theme="dark">
     <div class="ambient-blobs" aria-hidden="true">
@@ -211,19 +211,6 @@
 
       <!-- 0. Login View -->
       <div id="loginView" class="login-view">
-        <video
-          class="login-background-video"
-          autoplay
-          muted
-          loop
-          playsinline
-          preload="auto"
-          poster="Assets/icons/icon-512.png"
-          aria-hidden="true"
-          tabindex="-1"
-        >
-          <source src="Assets/video.mp4" type="video/mp4" />
-        </video>
         <div class="login-panel">
           <div class="login-mark" aria-hidden="true">
             <img src="Assets/icons/icon-192.png" alt="" />
@@ -237,13 +224,11 @@
           </div>
           <div
             id="loginError"
-            style="
-              color: #ef4444;
-              font-weight: bold;
-              text-align: center;
-              margin-top: 12px;
-              display: none;
-            "
+            class="login-error"
+            role="alert"
+            aria-live="assertive"
+            dir="auto"
+            style="display: none"
           ></div>
         </div>
       </div>
@@ -1303,6 +1288,58 @@
           </button>
         </header>
         <p id="whatsAppConversationError" class="whatsapp-error" role="alert" hidden></p>
+        <section id="whatsAppInboxLayout" class="whatsapp-inbox" aria-label="WhatsApp inbox" data-i18n-aria-label="whatsAppInboxLabel">
+          <aside class="whatsapp-conversation-panel" aria-label="Conversations" data-i18n-aria-label="whatsAppConversationsLabel">
+            <div class="whatsapp-conversation-list-header">
+              <h3 data-i18n="whatsAppChatsTitle">Chats</h3>
+            </div>
+            <label class="sr-only" for="whatsAppSearch" data-i18n="whatsAppSearchLabel">Search conversations</label>
+            <div class="whatsapp-search-field">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <input id="whatsAppSearch" type="search" autocomplete="off" data-i18n-placeholder="whatsAppSearchPlaceholder" placeholder="Search name or phone" />
+            </div>
+            <div class="whatsapp-conversation-filters" role="group" aria-label="Conversation filters" data-i18n-aria-label="whatsAppFiltersLabel">
+              <button type="button" class="btn tertiary is-active" data-whatsapp-filter="all" aria-pressed="true" data-i18n="whatsAppFilterAll">All</button>
+              <button type="button" class="btn tertiary" data-whatsapp-filter="unread" aria-pressed="false" data-i18n="whatsAppFilterUnread">Unread</button>
+            </div>
+            <div id="whatsAppConversations" class="whatsapp-conversations" aria-live="off" aria-busy="false"></div>
+          </aside>
+          <section id="whatsAppConversationPanel" class="whatsapp-thread-panel" aria-label="Conversation" data-i18n-aria-label="whatsAppConversationLabel">
+            <header class="whatsapp-thread-header">
+              <button id="whatsAppBackToConversations" class="btn tertiary whatsapp-mobile-back" type="button" aria-label="Back to chats" data-i18n-aria-label="whatsAppBackToChats">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                <span class="sr-only" data-i18n="backBtn">Back</span>
+              </button>
+              <span id="whatsAppActiveAvatar" class="whatsapp-active-avatar" aria-hidden="true"></span>
+              <div>
+                <h3 id="whatsAppActiveContact" tabindex="-1" data-i18n="whatsAppSelectConversation">Select a conversation</h3>
+                <p id="whatsAppActivePhone" class="report-note"></p>
+              </div>
+              <span id="whatsAppActiveWindow" class="whatsapp-window-status" role="status"></span>
+            </header>
+            <div id="whatsAppMessages" class="whatsapp-thread-messages" aria-live="off"></div>
+            <form id="whatsAppReplyForm" class="whatsapp-reply-composer">
+              <label class="sr-only" for="whatsAppReplyInput" data-i18n="whatsAppReplyPlaceholder">Write a reply...</label>
+              <textarea id="whatsAppReplyInput" maxlength="4096" rows="2" required disabled data-i18n-placeholder="whatsAppReplyPlaceholder" placeholder="Write a reply..."></textarea>
+              <input id="whatsAppImageInput" type="file" accept="image/png,image/jpeg" hidden />
+              <label id="whatsAppTemplateParametersLabel" for="whatsAppTemplateParameters" data-i18n="whatsAppTemplateParameters" hidden>Template parameters, one per line</label>
+              <textarea id="whatsAppTemplateParameters" maxlength="10240" rows="3" disabled data-i18n-placeholder="whatsAppTemplateParametersPlaceholder" placeholder="One template parameter per line" hidden></textarea>
+              <div class="whatsapp-composer-actions">
+                <select id="whatsAppTemplateSelect" hidden disabled aria-label="Approved message template" aria-describedby="whatsAppTemplateHelp" data-i18n-aria-label="whatsAppTemplateLabel"></select>
+                <button id="whatsAppSendTemplateButton" class="btn secondary" type="button" hidden disabled data-i18n="whatsAppSendTemplate">Send approved template</button>
+                <button id="whatsAppImageButton" class="btn secondary whatsapp-attach-image-button" type="button" disabled hidden data-online-only aria-label="Attach image" data-i18n-aria-label="whatsAppAttachImage" title="Send an image" data-i18n-title="whatsAppAttachImage">
+                  <i class="fa-solid fa-image" aria-hidden="true"></i>
+                  <span class="sr-only" data-i18n="whatsAppAttachImage">Send an image</span>
+                </button>
+                <button id="whatsAppSendButton" class="btn whatsapp-send-button" type="submit" disabled aria-label="Send reply" data-i18n-aria-label="whatsAppReply">
+                  <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                  <span class="sr-only" data-i18n="whatsAppReply">Send reply</span>
+                </button>
+              </div>
+              <p id="whatsAppTemplateHelp" class="report-note" hidden data-i18n="whatsAppTemplateHelp">Only use a template that Meta has approved for this WhatsApp account.</p>
+            </form>
+          </section>
+        </section>
         <details class="whatsapp-connection-details">
           <summary data-i18n="whatsAppConnectionInfo">Connection and setup status</summary>
           <dl id="whatsAppConnectionStatus" class="whatsapp-status-grid"></dl>
@@ -1318,40 +1355,6 @@
           </div>
           <p class="report-note" data-i18n="whatsAppCheckoutCampaignUnavailable">The bulk checkout campaign is not available yet.</p>
           <p id="whatsAppCampaignStatus" class="report-note" role="status" aria-live="polite"></p>
-        </section>
-        <section id="whatsAppInboxLayout" class="whatsapp-inbox" aria-label="WhatsApp inbox" data-i18n-aria-label="whatsAppInboxLabel">
-          <aside class="whatsapp-conversation-panel" aria-label="Conversations" data-i18n-aria-label="whatsAppConversationsLabel">
-            <label for="whatsAppSearch" data-i18n="whatsAppSearchLabel">Search conversations</label>
-            <input id="whatsAppSearch" type="search" autocomplete="off" data-i18n-placeholder="whatsAppSearchPlaceholder" placeholder="Search name or phone" />
-            <div class="whatsapp-conversation-filters" role="group" aria-label="Conversation filters" data-i18n-aria-label="whatsAppFiltersLabel">
-              <button type="button" class="btn tertiary is-active" data-whatsapp-filter="all" aria-pressed="true" data-i18n="whatsAppFilterAll">All</button>
-              <button type="button" class="btn tertiary" data-whatsapp-filter="unread" aria-pressed="false" data-i18n="whatsAppFilterUnread">Unread</button>
-            </div>
-            <div id="whatsAppConversations" class="whatsapp-conversations" aria-live="off" aria-busy="false"></div>
-          </aside>
-          <section id="whatsAppConversationPanel" class="whatsapp-thread-panel" aria-label="Conversation" data-i18n-aria-label="whatsAppConversationLabel">
-            <header class="whatsapp-thread-header">
-              <button id="whatsAppBackToConversations" class="btn tertiary whatsapp-mobile-back" type="button" data-i18n="backBtn">Back</button>
-              <div>
-                <h3 id="whatsAppActiveContact" tabindex="-1" data-i18n="whatsAppSelectConversation">Select a conversation</h3>
-                <p id="whatsAppActivePhone" class="report-note"></p>
-              </div>
-              <span id="whatsAppActiveWindow" class="whatsapp-window-status" role="status"></span>
-            </header>
-            <div id="whatsAppMessages" class="whatsapp-thread-messages" aria-live="off"></div>
-            <form id="whatsAppReplyForm" class="whatsapp-reply-composer">
-              <label class="sr-only" for="whatsAppReplyInput" data-i18n="whatsAppReplyPlaceholder">Write a reply...</label>
-              <textarea id="whatsAppReplyInput" maxlength="4096" rows="2" required disabled data-i18n-placeholder="whatsAppReplyPlaceholder" placeholder="Write a reply..."></textarea>
-              <label id="whatsAppTemplateParametersLabel" for="whatsAppTemplateParameters" data-i18n="whatsAppTemplateParameters" hidden>Template parameters, one per line</label>
-              <textarea id="whatsAppTemplateParameters" maxlength="10240" rows="3" disabled data-i18n-placeholder="whatsAppTemplateParametersPlaceholder" placeholder="One template parameter per line" hidden></textarea>
-              <div class="whatsapp-composer-actions">
-                <select id="whatsAppTemplateSelect" hidden disabled aria-label="Approved message template" aria-describedby="whatsAppTemplateHelp" data-i18n-aria-label="whatsAppTemplateLabel"></select>
-                <button id="whatsAppSendTemplateButton" class="btn secondary" type="button" hidden disabled data-i18n="whatsAppSendTemplate">Send approved template</button>
-                <button id="whatsAppSendButton" class="btn" type="submit" disabled data-i18n="whatsAppReply">Send reply</button>
-              </div>
-              <p id="whatsAppTemplateHelp" class="report-note" hidden data-i18n="whatsAppTemplateHelp">Only use a template that Meta has approved for this WhatsApp account.</p>
-            </form>
-          </section>
         </section>
         <p id="whatsAppLiveStatus" class="sr-only" role="status" aria-live="polite"></p>
       </div>
@@ -1664,15 +1667,15 @@
     </div>
 
   <script src="./js/app-state.js?v=83"></script>
-  <script src="./js/app-i18n.js?v=96"></script>
-  <script src="./js/app-core.js?v=83"></script>
+  <script src="./js/app-i18n.js?v=98"></script>
+  <script src="./js/app-core.js?v=84"></script>
   <script src="./js/app-offline.js?v=80"></script>
-  <script src="./js/app-views.js?v=95"></script>
+  <script src="./js/app-views.js?v=96"></script>
   <script src="./js/app-reports.js?v=1"></script>
   <script src="./js/app-individual.js?v=2"></script>
   <script src="./js/app-auth.js?v=86"></script>
   <script src="./js/app-scanner-search.js?v=80"></script>
   <script src="./js/app-cards-admin.js?v=78"></script>
-  <script src="./js/app-whatsapp.js?v=2"></script>
+  <script src="./js/app-whatsapp.js?v=6"></script>
   </body>
 </html>

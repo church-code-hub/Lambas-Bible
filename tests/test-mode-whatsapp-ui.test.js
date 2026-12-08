@@ -39,11 +39,16 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
     "utf8",
   );
 
-  assert.match(index, /app-whatsapp\.js\?v=2/);
-  assert.match(serviceWorker, /app-whatsapp\.js\?v=2/);
-  assert.match(serviceWorker, /css\/10-whatsapp\.css/);
+  assert.match(index, /app-whatsapp\.js\?v=6/);
+  assert.match(index, /app-core\.js\?v=84/);
+  assert.match(index, /styles\.css\?v=98/);
+  assert.match(serviceWorker, /app-whatsapp\.js\?v=6/);
+  assert.match(serviceWorker, /app-core\.js\?v=84/);
+  assert.match(serviceWorker, /styles\.css\?v=98/);
+  assert.match(styles, /10-whatsapp\.css\?v=3/);
+  assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=3/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v20/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v25/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -92,10 +97,324 @@ test("WhatsApp inbox selectors and script order match the Test Mode page", () =>
   for (const id of referencedIds)
     assert.ok(ids.has(id), `WhatsApp UI references missing element ${id}`);
   assert.ok(
-    index.indexOf('src="./js/app-whatsapp.js?v=2"') >
-      index.indexOf('src="./js/app-views.js?v=95"'),
+    index.indexOf('src="./js/app-whatsapp.js?v=6"') >
+      index.indexOf('src="./js/app-views.js?v=96"'),
     "WhatsApp overrides should load after the existing view functions",
   );
+});
+
+test("WhatsApp inbox appears before setup controls and uses a mobile chat layout", () => {
+  const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
+  const styles = fs.readFileSync(
+    path.join(frontendRoot, "css", "10-whatsapp.css"),
+    "utf8",
+  );
+  const inboxPosition = index.indexOf('id="whatsAppInboxLayout"');
+  const setupPosition = index.indexOf('class="whatsapp-connection-details"');
+  const campaignPosition = index.indexOf('id="whatsAppCampaigns"');
+
+  assert.ok(inboxPosition >= 0);
+  assert.ok(setupPosition > inboxPosition);
+  assert.ok(campaignPosition > inboxPosition);
+  assert.match(index, /id="whatsAppActiveAvatar"/);
+  assert.match(index, /class="whatsapp-search-field"/);
+  assert.match(styles, /height: min\(72svh, 700px\)/);
+  assert.match(styles, /\.whatsapp-inbox\.has-active-conversation \.whatsapp-thread-panel/);
+  assert.match(styles, /grid-template-columns: minmax\(0, 1fr\) auto/);
+  assert.match(styles, /\.whatsapp-conversation-filters \.btn \{\s*width: auto;\s*flex: 0 0 auto;/);
+  assert.match(styles, /\.whatsapp-message-media img/);
+  assert.match(styles, /\.whatsapp-attach-image-button/);
+});
+
+test("WhatsApp inbox exposes the image-send and media-preview actions", () => {
+  const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  assert.match(
+    index,
+    /id="whatsAppImageInput"[^>]+accept="image\/png,image\/jpeg"/,
+  );
+  assert.match(
+    index,
+    /id="whatsAppImageButton"[^>]+data-i18n-aria-label="whatsAppAttachImage"/,
+  );
+  assert.match(source, /apiCall\("send_whatsapp_image"/);
+  assert.match(source, /apiCall\("get_whatsapp_media"/);
+  assert.match(source, /createElement\("audio"\)/);
+  assert.match(source, /createElement\("img"\)/);
+});
+
+test("WhatsApp image and audio previews load on demand and remain in memory", async () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const cacheFunction =
+    source.match(/function whatsAppCacheMedia\(messageId, media\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const renderFunction =
+    source.match(/function whatsAppRenderMediaMessage\(message, bubble\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const loadFunction =
+    source.match(/async function whatsAppLoadMedia\(messageId\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(cacheFunction && renderFunction && loadFunction);
+
+  for (const [type, mimeType, base64, elementType] of [
+    ["image", "image/png", "iVBORw==", "img"],
+    ["audio", "audio/ogg", "T2dnUw==", "audio"],
+  ]) {
+    const message = {
+      id: `wamid.${type}`,
+      phone: "+201012345678",
+      type,
+      mediaReference: `media-${type}`,
+      message: `[${type} message]`,
+    };
+    const apiCalls = [];
+    const elements = [];
+    const createElement = (tagName) => {
+      const element = {
+        tagName,
+        children: [],
+        attributes: {},
+        appendChild(child) {
+          this.children.push(child);
+        },
+        addEventListener(name, callback) {
+          this[`on${name}`] = callback;
+        },
+        setAttribute(name, value) {
+          this.attributes[name] = value;
+        },
+      };
+      elements.push(element);
+      return element;
+    };
+    const context = vm.createContext({
+      whatsAppUiState: {
+        mediaCache: new Map(),
+        mediaCacheBytes: 0,
+        mediaCacheGeneration: 0,
+        mediaLoading: new Set(),
+        messages: [message],
+        activePhone: message.phone,
+        generation: 1,
+      },
+      document: { createElement },
+      whatsAppText: (key) => key,
+      whatsAppRenderMessages() {},
+      whatsAppSetLiveStatus() {},
+      whatsAppSetConversationError() {},
+      apiCall: async (action, payload) => {
+        apiCalls.push({ action, payload });
+        return { success: true, mimeType, base64 };
+      },
+    });
+    vm.runInContext(
+      `${cacheFunction}\n${renderFunction}\n${loadFunction}\nglobalThis.renderMedia = whatsAppRenderMediaMessage;`,
+      context,
+    );
+
+    const bubble = createElement("article");
+    context.renderMedia(message, bubble);
+    const loadButton = bubble.children[0].children[0];
+    assert.equal(loadButton.textContent, type === "image" ? "whatsAppLoadImage" : "whatsAppLoadAudio");
+    await loadButton.onclick();
+    assert.equal(apiCalls.length, 1);
+    assert.equal(apiCalls[0].action, "get_whatsapp_media");
+    assert.equal(apiCalls[0].payload.messageId, message.id);
+
+    const rendered = createElement("article");
+    context.renderMedia(message, rendered);
+    const preview = rendered.children[0].children[0];
+    assert.equal(preview.tagName, elementType);
+    assert.match(preview.src, new RegExp(`^data:${mimeType};base64,`));
+    if (type === "audio") assert.equal(preview.controls, true);
+    assert.equal(context.whatsAppUiState.mediaLoading.size, 0);
+    assert.equal(context.whatsAppUiState.mediaCacheBytes, base64.length);
+  }
+});
+
+test("WhatsApp media cache is cleared when leaving the inbox", () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const viewSource = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-views.js"),
+    "utf8",
+  );
+  const clearFunction =
+    source.match(/function whatsAppClearMediaState\(\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const resetFunction =
+    viewSource.match(/function resetView\(viewId\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(clearFunction && resetFunction);
+  assert.match(resetFunction, /whatsAppClearMediaState\(\)/);
+
+  const context = vm.createContext({
+    whatsAppUiState: {
+      mediaCache: new Map([["wamid.image", { base64: "aGVsbG8=" }]]),
+      mediaCacheBytes: 8,
+      mediaCacheGeneration: 2,
+      mediaLoading: new Set(["wamid.image"]),
+    },
+  });
+  vm.runInContext(
+    `${clearFunction}\nglobalThis.clearMedia = whatsAppClearMediaState;`,
+    context,
+  );
+  context.clearMedia();
+  assert.equal(context.whatsAppUiState.mediaCache.size, 0);
+  assert.equal(context.whatsAppUiState.mediaCacheBytes, 0);
+  assert.equal(context.whatsAppUiState.mediaCacheGeneration, 3);
+  assert.equal(context.whatsAppUiState.mediaLoading.size, 0);
+});
+
+test("WhatsApp inbox refresh failures do not replace a successful send result", async () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const refreshFunction =
+    source.match(/async function whatsAppRefreshAfterSend\(\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(refreshFunction);
+  const errors = [];
+  const context = vm.createContext({
+    loadWhatsAppMessages: async () => {
+      throw new Error("Inbox refresh failed");
+    },
+    whatsAppSetConversationError: (message) => errors.push(message),
+    whatsAppText: (key) => key,
+  });
+  vm.runInContext(
+    `${refreshFunction}\nglobalThis.refreshAfterSend = whatsAppRefreshAfterSend;`,
+    context,
+  );
+
+  await context.refreshAfterSend();
+  assert.deepEqual(errors, ["Inbox refresh failed"]);
+});
+
+test("WhatsApp chat list formats today's time and conversation initials", () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const timeFunction =
+    source.match(/function whatsAppFormatConversationTime\(value\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const initialsFunction =
+    source.match(/function whatsAppContactInitials\(name, phone = ""\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(timeFunction);
+  assert.ok(initialsFunction);
+
+  const context = vm.createContext({ currentLang: "en" });
+  vm.runInContext(
+    `${timeFunction}\n${initialsFunction}\nglobalThis.formatTime = whatsAppFormatConversationTime; globalThis.initials = whatsAppContactInitials;`,
+    context,
+  );
+  const now = new Date();
+  now.setHours(10, 5, 0, 0);
+  assert.equal(
+    context.formatTime(now.toISOString()),
+    now.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
+  );
+  assert.equal(context.initials("  Mary Jane  ", "+20123456789"), "MJ");
+  assert.equal(context.initials("", "+20123456789"), "89");
+});
+
+test("WhatsApp thread switches to the approved-template composer after the reply window", () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const renderFunction =
+    source.match(/function whatsAppRenderMessages\(\) \{[\s\S]*?\n\}/)?.[0] ||
+    "";
+  assert.ok(renderFunction);
+  const classState = {};
+  const elements = {
+    whatsAppInboxLayout: {
+      classList: {
+        toggle(name, active) {
+          classState[name] = active;
+        },
+      },
+    },
+    whatsAppMessages: {
+      dataset: { phone: "" },
+      scrollHeight: 0,
+      scrollTop: 0,
+      clientHeight: 0,
+      childElementCount: 0,
+      setAttribute() {},
+      replaceChildren() {
+        this.childElementCount = 0;
+      },
+      appendChild() {
+        this.childElementCount++;
+      },
+    },
+    whatsAppActiveContact: {},
+    whatsAppActivePhone: {},
+    whatsAppActiveAvatar: {},
+    whatsAppActiveWindow: {},
+    whatsAppReplyForm: { classList: { toggle: (name, value) => classState[name] = value } },
+    whatsAppReplyInput: {},
+    whatsAppSendButton: {},
+    whatsAppTemplateSelect: { value: "qr_ready_test" },
+    whatsAppSendTemplateButton: {},
+    whatsAppTemplateParameters: {},
+    whatsAppTemplateParametersLabel: {},
+    whatsAppTemplateHelp: {},
+  };
+  const conversation = {
+    phone: "+20123456789",
+    name: "Mary Jane",
+    windowOpen: false,
+  };
+  const context = vm.createContext({
+    whatsAppUiState: {
+      conversations: [conversation],
+      messages: [],
+      templates: { qr_unsent: "qr_ready_test" },
+      activePhone: conversation.phone,
+      isLoading: false,
+      sending: false,
+    },
+    whatsAppElement: (id) => elements[id],
+    whatsAppGetActiveConversation: () => conversation,
+    whatsAppWindowIsOpen: () => false,
+    whatsAppContactInitials: () => "MJ",
+    whatsAppText: (key) => key,
+    whatsAppFormatDate: () => "",
+    currentLang: "en",
+    document: {
+      createElement: () => ({
+        appendChild() {},
+        append() {},
+      }),
+    },
+  });
+  vm.runInContext(
+    `${renderFunction}\nwhatsAppRenderMessages();`,
+    context,
+  );
+
+  assert.equal(classState["is-template-mode"], true);
+  assert.equal(elements.whatsAppReplyInput.hidden, true);
+  assert.equal(elements.whatsAppSendButton.hidden, true);
+  assert.equal(elements.whatsAppTemplateSelect.hidden, false);
+  assert.equal(elements.whatsAppTemplateParameters.hidden, false);
+  assert.equal(elements.whatsAppSendTemplateButton.disabled, false);
+  assert.equal(elements.whatsAppActiveAvatar.textContent, "MJ");
 });
 
 test("WhatsApp inbox remains list-first on mobile but auto-selects on desktop", async () => {
@@ -157,6 +476,7 @@ test("WhatsApp mobile back clears the thread and restores list focus", () => {
   const focused = [];
   const context = vm.createContext({
     whatsAppUiState: { activePhone: "+201234567890" },
+    whatsAppClearMediaState() {},
     whatsAppRenderConversations() {},
     whatsAppRenderMessages() {},
     whatsAppElement(id) {
