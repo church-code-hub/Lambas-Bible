@@ -294,7 +294,7 @@ test("QR sending uploads the PNG as WhatsApp media and sends its media ID, not a
   assert.equal("link" in message.image, false);
 });
 
-test("individual QR sends require consent and an open 24-hour window before upload", () => {
+test("individual QR sends do not require consent but need an open 24-hour window", () => {
   const { context, calls } = createWhatsAppContext();
   context.getRosterManagement_ = () => ({
     success: true,
@@ -308,15 +308,9 @@ test("individual QR sends require consent and an open 24-hour window before uplo
   });
   context.isWhatsAppConsentGranted_ = () => false;
 
-  const noConsent = context.sendWhatsAppQrToServant_("12");
-  assert.equal(noConsent.success, false);
-  assert.equal(noConsent.code, "WHATSAPP_OPT_IN_REQUIRED");
-  assert.equal(calls.length, 0);
-
-  context.isWhatsAppConsentGranted_ = () => true;
-  const noWindow = context.sendWhatsAppQrToServant_("12");
-  assert.equal(noWindow.success, false);
-  assert.equal(noWindow.code, "WHATSAPP_TEMPLATE_REQUIRED");
+  const noWindowWithoutConsent = context.sendWhatsAppQrToServant_("12");
+  assert.equal(noWindowWithoutConsent.success, false);
+  assert.equal(noWindowWithoutConsent.code, "WHATSAPP_TEMPLATE_REQUIRED");
   assert.equal(calls.length, 0);
 
   context.getWhatsAppMessagesSheet_().appendRow([
@@ -340,6 +334,28 @@ test("individual QR sends require consent and an open 24-hour window before uplo
   const sent = context.sendWhatsAppQrToServant_("12");
   assert.equal(sent.success, true);
   assert.equal(calls.length, 2);
+});
+
+test("bulk QR sends still skip contacts without recorded consent", () => {
+  const { context, calls } = createWhatsAppContext();
+  context.getRosterManagement_ = () => ({
+    success: true,
+    people: [{
+      id: "12",
+      active: true,
+      name: "Test Servant",
+      phone: "+201012345678",
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
+  context.isWhatsAppConsentGranted_ = () => false;
+
+  const result = context.sendWhatsAppQrToAll_(0, "qr-no-consent-test");
+
+  assert.equal(result.success, true);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.sent, 0);
+  assert.equal(calls.length, 0);
 });
 
 test("bulk QR sends skip opted-in contacts outside the 24-hour window", () => {

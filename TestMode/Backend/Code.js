@@ -2249,13 +2249,6 @@ function sendWhatsAppQrForPerson_(person, phone) {
     "phoneNumberId",
   ]);
   const recipient = normalizeWhatsAppRecipient_(phone, config);
-  if (!isWhatsAppConsentGranted_(String(person.id || ""))) {
-    const error = new Error(
-      "Recipient consent is not recorded for this test contact.",
-    );
-    error.code = "WHATSAPP_OPT_IN_REQUIRED";
-    throw error;
-  }
   assertWhatsAppFreeFormWindow_(recipient);
   const fileId = String(person.fileId || "").trim();
   if (!fileId) throw new Error("This servant does not have a generated QR card yet.");
@@ -2316,9 +2309,7 @@ function sendWhatsAppQrToServant_(id, phone, adminEmail) {
     console.error("Could not send servant QR through WhatsApp.", error);
     return {
       success: false,
-      code: ["WHATSAPP_OPT_IN_REQUIRED", "WHATSAPP_TEMPLATE_REQUIRED"].includes(
-        error && error.code,
-      )
+      code: error && error.code === "WHATSAPP_TEMPLATE_REQUIRED"
         ? error.code
         : "WHATSAPP_SEND_FAILED",
       message: safeBackendErrorMessage_(error, "WhatsApp QR"),

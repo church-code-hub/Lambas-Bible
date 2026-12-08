@@ -108,15 +108,17 @@ generated card image through the separate QR-send path.
 
 No recipient-number allowlist is used: any valid phone number can be addressed
 through the existing send actions. Template, campaign, scheduled birthday, and
-QR-card sends still require an active Test Mode contact and recorded opt-in in
-the test-only `WhatsApp Consent` sheet. QR-card image sends are also restricted
-to WhatsApp's open 24-hour customer-service window; individual sends are
-rejected and bulk sends skip contacts whose window is closed. The `qr_unsent`
-template remains a separate text notice, not QR-card delivery. QR bulk sends
-process up to 25 opted-in contacts per request and can be continued from the
-inbox. Free-form replies are rejected after the 24-hour window; choose an
-approved template and enter any required template variables one per line.
-The bulk QR and birthday controls require the Test Mode spreadsheet owner.
+bulk QR sends still require an active Test Mode contact and recorded opt-in in
+the test-only `WhatsApp Consent` sheet. Individual QR-card sends, including
+sharing a card and sending it after adding a servant, do not require recorded
+opt-in; they still require an active contact, a valid number, and an open
+WhatsApp 24-hour customer-service window. Bulk QR sends skip contacts without
+recorded opt-in or whose window is closed. The `qr_unsent` template remains a
+separate text notice, not QR-card delivery. QR bulk sends process up to 25
+opted-in contacts per request and can be continued from the inbox. Free-form
+replies are rejected after the 24-hour window; choose an approved template and
+enter any required template variables one per line. The bulk QR and birthday
+controls require the Test Mode spreadsheet owner.
 
 ### Inbox images and audio
 
