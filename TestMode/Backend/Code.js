@@ -1667,7 +1667,6 @@ function getWhatsAppAutomationStatus_() {
   const apiPropertiesPresent = validProperties([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
   ]);
   if (config.phoneNumberId && !/^[0-9]{5,32}$/.test(config.phoneNumberId))
     missingProperties.push("TEST_WHATSAPP_PHONE_NUMBER_ID (invalid)");
@@ -1680,12 +1679,8 @@ function getWhatsAppAutomationStatus_() {
     missingProperties.push("TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES");
   else if (!templatesResult.valid)
     missingProperties.push("TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES (invalid)");
-  const allowedRecipients = getWhatsAppAllowedRecipients_(config);
-  if (config.allowedRecipients && !allowedRecipients.size)
-    missingProperties.push("TEST_WHATSAPP_ALLOWED_RECIPIENTS (no valid recipients)");
   const apiReady = apiPropertiesPresent && apiVersionValid &&
-    /^[0-9]{5,32}$/.test(config.phoneNumberId || "") &&
-    allowedRecipients.size > 0;
+    /^[0-9]{5,32}$/.test(config.phoneNumberId || "");
   const configured = apiReady && templatesResult.valid;
   const schedulingEnabled = configured &&
     config.automationEnabled === "true" &&
@@ -1707,12 +1702,12 @@ function getWhatsAppAutomationStatus_() {
     features: {
       textMessaging: apiReady,
       templates: apiReady && templatesResult.valid,
-      inbox: Boolean(config.phoneNumberId && config.allowedRecipients),
+      inbox: Boolean(config.phoneNumberId),
       inboundWebhook: Boolean(
-        config.phoneNumberId && config.allowedRecipients && gatewayReady,
+        config.phoneNumberId && gatewayReady,
       ),
       deliveryStatus: Boolean(
-        config.phoneNumberId && config.allowedRecipients && gatewayReady,
+        config.phoneNumberId && gatewayReady,
       ),
       qrMedia: apiReady,
       campaigns: configured && config.automationEnabled === "true",
@@ -1750,13 +1745,6 @@ function validateWhatsAppAutomationIntent_(data) {
     };
   }
   const config = getWhatsAppConfig_();
-  if (!getWhatsAppAllowedRecipients_(config).has(validation.recipient)) {
-    return {
-      success: false,
-      code: "WHATSAPP_RECIPIENT_NOT_ALLOWED",
-      message: "The recipient is not in TEST_WHATSAPP_ALLOWED_RECIPIENTS.",
-    };
-  }
   if (!isWhatsAppAutomationConfigured_(config)) {
     return {
       success: false,
@@ -1907,9 +1895,7 @@ function isWhatsAppAutomationConfigured_(config) {
   return Boolean(
     config.accessToken &&
     config.phoneNumberId &&
-    config.allowedRecipients &&
     /^v\d+\.\d+$/.test(config.graphVersion) &&
-    getWhatsAppAllowedRecipients_(config).size &&
     templates.valid,
   );
 }
@@ -2047,7 +2033,6 @@ function getWhatsAppConfig_() {
     accessToken: properties.getProperty("WHATSAPP_ACCESS_TOKEN"),
     phoneNumberId: properties.getProperty("WHATSAPP_PHONE_NUMBER_ID"),
     gatewayToken: properties.getProperty("WHATSAPP_GATEWAY_TOKEN"),
-    allowedRecipients: properties.getProperty("WHATSAPP_ALLOWED_RECIPIENTS"),
     birthdayTemplate: properties.getProperty("WHATSAPP_BIRTHDAY_TEMPLATE_NAME"),
     approvedTemplateNames: properties.getProperty("WHATSAPP_APPROVED_TEMPLATE_NAMES"),
     templateLanguage: properties.getProperty("WHATSAPP_TEMPLATE_LANGUAGE") || "en",
@@ -2093,22 +2078,10 @@ function normalizeWhatsAppPhone_(value, defaultCountryCode) {
   return digits;
 }
 
-function getWhatsAppAllowedRecipients_(config) {
-  return new Set(
-    String(config.allowedRecipients || "")
-      .split(",")
-      .map((phone) => normalizeWhatsAppPhone_(phone, config.defaultCountryCode))
-      .filter(Boolean),
-  );
-}
-
-function assertWhatsAppRecipientAllowed_(phone, config) {
+function normalizeWhatsAppRecipient_(phone, config) {
   const normalized = normalizeWhatsAppPhone_(phone, config.defaultCountryCode);
   if (!normalized) {
     throw new Error("Enter a valid phone number with country code.");
-  }
-  if (!getWhatsAppAllowedRecipients_(config).has(normalized)) {
-    throw new Error("The recipient is not in TEST_WHATSAPP_ALLOWED_RECIPIENTS.");
   }
   return normalized;
 }
@@ -2164,9 +2137,8 @@ function sendWhatsAppImage_(phone, mimeTypeValue, base64Value) {
   const config = requireWhatsAppConfig_([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
   ]);
-  const recipient = assertWhatsAppRecipientAllowed_(phone, config);
+  const recipient = normalizeWhatsAppRecipient_(phone, config);
   const mimeType = String(mimeTypeValue || "").toLowerCase();
   if (!["image/png", "image/jpeg"].includes(mimeType)) {
     throw new Error("Choose a PNG or JPEG image.");
@@ -2215,8 +2187,8 @@ function sendWhatsAppImage_(phone, mimeTypeValue, base64Value) {
 }
 
 function sendWhatsAppApiMessage_(recipient, message) {
-  const config = requireWhatsAppConfig_(["accessToken", "phoneNumberId", "allowedRecipients"]);
-  const normalizedRecipient = assertWhatsAppRecipientAllowed_(recipient, config);
+  const config = requireWhatsAppConfig_(["accessToken", "phoneNumberId"]);
+  const normalizedRecipient = normalizeWhatsAppRecipient_(recipient, config);
   if (message && ["text", "image"].includes(message.type))
     assertWhatsAppFreeFormWindow_(normalizedRecipient);
   try {
@@ -2266,7 +2238,7 @@ function sendWhatsAppApiMessage_(recipient, message) {
 
 function isWhatsAppConfiguredForQr_() {
   const config = getWhatsAppConfig_();
-  return ["accessToken", "phoneNumberId", "allowedRecipients"].every(
+  return ["accessToken", "phoneNumberId"].every(
     (key) => String(config[key] || "").trim(),
   );
 }
@@ -2275,9 +2247,8 @@ function sendWhatsAppQrForPerson_(person, phone) {
   const config = requireWhatsAppConfig_([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
   ]);
-  const recipient = assertWhatsAppRecipientAllowed_(phone, config);
+  const recipient = normalizeWhatsAppRecipient_(phone, config);
   if (!isWhatsAppConsentGranted_(String(person.id || ""))) {
     const error = new Error(
       "Recipient consent is not recorded for this test contact.",
@@ -2315,9 +2286,8 @@ function sendWhatsAppQrToServant_(id, phone, adminEmail) {
     const config = requireWhatsAppConfig_([
       "accessToken",
       "phoneNumberId",
-      "allowedRecipients",
     ]);
-    recipient = assertWhatsAppRecipientAllowed_(targetPhone, config);
+    recipient = normalizeWhatsAppRecipient_(targetPhone, config);
   } catch (error) {
     return {
       success: false,
@@ -2360,7 +2330,6 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
   const config = requireWhatsAppConfig_([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
   ]);
   const roster = getRosterManagement_();
   if (!roster.success) return roster;
@@ -2525,7 +2494,6 @@ function processWhatsAppWebhook_(event, payload) {
     const config = requireWhatsAppConfig_([
       "gatewayToken",
       "phoneNumberId",
-      "allowedRecipients",
     ]);
     if (!event || !event.postData || typeof event.postData.contents !== "string") {
       return responseJSON_({ success: false, code: "WEBHOOK_POST_REQUIRED" });
@@ -2542,17 +2510,16 @@ function processWhatsAppWebhook_(event, payload) {
       return responseJSON_({ success: false, code: "WEBHOOK_INVALID_PAYLOAD" });
     let saved = 0;
     let updated = 0;
-    const allowed = getWhatsAppAllowedRecipients_(config);
     normalized.changes.forEach((value) => {
       if (value.phoneNumberId !== String(config.phoneNumberId)) return;
       value.messages.forEach((message) => {
         const sender = normalizeWhatsAppPhone_(message.from, config.defaultCountryCode);
-        if (!sender || !allowed.has(sender)) return;
+        if (!sender) return;
         if (recordWhatsAppInboundMessage_(message, sender)) saved++;
       });
       value.statuses.forEach((status) => {
         const recipient = normalizeWhatsAppPhone_(status.recipient_id, config.defaultCountryCode);
-        if (!recipient || !allowed.has(recipient)) return;
+        if (!recipient) return;
         if (applyWhatsAppDeliveryStatus_(status, recipient)) updated++;
       });
     });
@@ -2890,9 +2857,13 @@ function markWhatsAppRead_(phone) {
   const config = getWhatsAppConfig_();
   let recipient;
   try {
-    recipient = assertWhatsAppRecipientAllowed_(phone, config);
+    recipient = normalizeWhatsAppRecipient_(phone, config);
   } catch (error) {
-    return { success: false, code: "WHATSAPP_RECIPIENT_NOT_ALLOWED", message: safeBackendErrorMessage_(error, "WhatsApp inbox") };
+    return {
+      success: false,
+      code: "INVALID_PHONE",
+      message: safeBackendErrorMessage_(error, "WhatsApp inbox"),
+    };
   }
   const updated = withScriptLock_(() => {
     const sheet = ensureWhatsAppMessagesSchema_();
@@ -2920,17 +2891,10 @@ function getWhatsAppMessages_() {
     return { success: true, messages: [], conversations: [] };
   sheet = getWhatsAppMessagesSheet_();
   const config = getWhatsAppConfig_();
-  const allowedRecipients = getWhatsAppAllowedRecipients_(config);
   const headers = whatsappHeaderColumnMap_(sheet);
   const lastRow = sheet.getLastRow();
-  const rows = sheet
-    .getRange(2, 1, lastRow - 1, sheet.getLastColumn())
-    .getValues()
-    .filter((row) =>
-      allowedRecipients.has(
-        normalizeWhatsAppPhone_(row[headers.Phone], config.defaultCountryCode),
-      )
-    );
+  const rows = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn())
+    .getValues();
   const namesByPhone = new Map(
     (getRosterSnapshot_() || []).map((person) => [
       normalizeWhatsAppPhone_(person.phone, config.defaultCountryCode),
@@ -3053,7 +3017,6 @@ function getWhatsAppMedia_(messageIdValue) {
   const config = requireWhatsAppConfig_([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
   ]);
   const existingSheet = getTestSpreadsheet_().getSheetByName("WhatsApp Messages");
   if (!existingSheet || existingSheet.getLastRow() < 2) {
@@ -3087,7 +3050,7 @@ function getWhatsAppMedia_(messageIdValue) {
       message: "This media type cannot be previewed.",
     };
   }
-  assertWhatsAppRecipientAllowed_(row[headers.Phone], config);
+  normalizeWhatsAppRecipient_(row[headers.Phone], config);
 
   const metadataResponse = UrlFetchApp.fetch(
     whatsappGraphUrl_(config, encodeURIComponent(mediaId)),
@@ -3183,7 +3146,6 @@ function sendWhatsAppBirthdayMessages_() {
   const config = requireWhatsAppConfig_([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
     "birthdayTemplate",
     "birthdayImageId",
     "approvedTemplateNames",
@@ -3216,7 +3178,6 @@ function sendWhatsAppBirthdayMessages_() {
     if (
       !recipient ||
       !getWhatsAppFirstName_(person.name) ||
-      !getWhatsAppAllowedRecipients_(config).has(recipient) ||
       !isWhatsAppConsentGranted_(String(person.id))
     ) {
       skipped++;
@@ -3303,7 +3264,6 @@ function installWhatsAppBirthdayTrigger() {
   requireWhatsAppConfig_([
     "accessToken",
     "phoneNumberId",
-    "allowedRecipients",
     "birthdayTemplate",
     "birthdayImageId",
     "approvedTemplateNames",

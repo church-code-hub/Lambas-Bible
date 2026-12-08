@@ -82,7 +82,6 @@ function createWhatsAppContext(overrides = {}) {
     TEST_WHATSAPP_PHONE_NUMBER_ID: "123456789",
     TEST_WHATSAPP_WEBHOOK_VERIFY_TOKEN: "legacy-verification-secret",
     TEST_WHATSAPP_GATEWAY_TOKEN: "test-gateway-secret",
-    TEST_WHATSAPP_ALLOWED_RECIPIENTS: "+201012345678",
     TEST_WHATSAPP_BIRTHDAY_TEMPLATE_NAME: "birthday_test",
     TEST_WHATSAPP_BIRTHDAY_IMAGE_ID: "cake-image",
     TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES: APPROVED_TEMPLATES,
@@ -247,6 +246,7 @@ test("status exposes actual readiness and missing property names, never credenti
   assert.equal(ready.providerImplemented, true);
   assert.equal(ready.configured, true);
   assert.equal(ready.features.inboundWebhook, true);
+  assert.ok(!ready.missingProperties.includes("TEST_WHATSAPP_ALLOWED_RECIPIENTS"));
   assert.equal(ready.sendingEnabled, false);
   assert.equal(ready.schedulingEnabled, false);
   assert.equal(ready.features.birthdayCampaign, false);
@@ -445,22 +445,31 @@ test("bulk QR sends normalize phone numbers and release failed idempotency reser
   );
 });
 
-test("WhatsApp sends are restricted to configured test recipients", () => {
+test("WhatsApp recipient validation accepts any valid number without an allowlist", () => {
   const { context, calls } = createWhatsAppContext();
+  const result = context.sendWhatsAppApiMessage_("+14155550123", {
+    type: "template",
+    template: { name: "birthday_test", language: { code: "en" } },
+  });
+  assert.equal(result.success, true);
+  assert.equal(
+    JSON.parse(calls[0].options.payload).to,
+    "14155550123",
+  );
   assert.throws(
-    () => context.sendWhatsAppApiMessage_("+14155550123", {
+    () => context.sendWhatsAppApiMessage_("not-a-phone", {
       type: "template",
       template: { name: "birthday_test", language: { code: "en" } },
     }),
-    /not in TEST_WHATSAPP_ALLOWED_RECIPIENTS/,
+    /valid phone number/,
   );
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
 });
 
-test("template replies require recorded consent for an active Test Mode contact", () => {
+test("template replies require consent and accept valid numbers without an allowlist", () => {
   const rosterSheet = createSheet([
     ["ID", "Phone", "Status"],
-    ["12", "201012345678", "active"],
+    ["12", "14155550100", "active"],
   ]);
   const consentSheet = createSheet([
     ["Person ID", "Opted In"],
@@ -471,12 +480,12 @@ test("template replies require recorded consent for an active Test Mode contact"
   });
   context.getRosterSnapshot_ = () => [{
     id: "12",
-    phone: "+201012345678",
+    phone: "+14155550100",
     status: "active",
   }];
 
   const denied = context.sendWhatsAppTemplate_(
-    "+201012345678",
+    "+14155550100",
     "birthday_test",
     "en",
     [],
@@ -486,7 +495,7 @@ test("template replies require recorded consent for an active Test Mode contact"
 
   consentSheet.data[1][1] = true;
   const sent = context.sendWhatsAppTemplate_(
-    "+201012345678",
+    "+14155550100",
     "birthday_test",
     "en",
     [],
@@ -544,7 +553,7 @@ test("gateway webhook rejects direct/query-token posts and accepts only the body
   const { context, sheets } = createWhatsAppContext();
   const payload = inboundPayload({
     id: "wamid.gateway",
-    from: "201012345678",
+    from: "14155550123",
     type: "text",
     timestamp: String(Math.floor(Date.now() / 1000)),
     text: { body: "Gateway accepted" },
@@ -562,6 +571,7 @@ test("gateway webhook rejects direct/query-token posts and accepts only the body
   );
   assert.deepEqual(JSON.parse(accepted.text), { success: true, saved: 1, updated: 0 });
   assert.equal(sheets.get("WhatsApp Messages").data.length, 2);
+  assert.equal(sheets.get("WhatsApp Messages").data[1][1], "14155550123");
 
   const wrongToken = makeWebhookEnvelope(payload, "wrong");
   const rejected = context.processWhatsAppWebhook_(
@@ -612,7 +622,7 @@ test("inbound messages deduplicate and preserve non-text media references and la
   assert.equal(audioRow[9], "meta-audio-1");
 });
 
-test("WhatsApp media fetch is limited to recorded, allowlisted image and audio messages", () => {
+test("WhatsApp media fetch is limited to recorded image and audio messages", () => {
   const sheet = createSheet([
     MESSAGE_HEADERS,
     [
@@ -751,15 +761,28 @@ test("manual WhatsApp image sending validates the file, recipient, reply window,
   assert.equal(sentMessage.image.id, "media-image-id");
   assert.equal("link" in sentMessage.image, false);
 
+  context.recordWhatsAppInboundMessage_({
+    id: "wamid.outside-former-list",
+    from: "14155550123",
+    type: "text",
+    timestamp: String(Math.floor(Date.now() / 1000)),
+    text: { body: "Hello" },
+  }, "14155550123");
+  const outsideFormerList = context.sendWhatsAppImage_(
+    "+14155550123",
+    "image/jpeg",
+    jpeg,
+  );
+  assert.equal(outsideFormerList.success, true);
   assert.throws(
-    () => context.sendWhatsAppImage_("+14155550123", "image/jpeg", jpeg),
-    /not in TEST_WHATSAPP_ALLOWED_RECIPIENTS/,
+    () => context.sendWhatsAppImage_("not-a-phone", "image/jpeg", jpeg),
+    /valid phone number/,
   );
   assert.throws(
     () => context.sendWhatsAppImage_("+201012345678", "image/svg+xml", jpeg),
     /PNG or JPEG/,
   );
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
 });
 
 test("outbound delivery status is phone-bound, monotonic, and idempotent on duplicates", () => {
@@ -801,7 +824,7 @@ test("outbound delivery status is phone-bound, monotonic, and idempotent on dupl
   assert.equal(sheets.get("WhatsApp Messages").data[1][6], "delivered");
 });
 
-test("inbox retains messages and adds conversation summaries and phone read action", () => {
+test("inbox retains every stored recipient and adds conversation summaries and phone read action", () => {
   const { context, sheets } = createWhatsAppContext();
   const envelope = makeWebhookEnvelope(inboundPayload({
     id: "wamid.unread",
@@ -824,26 +847,26 @@ test("inbox retains messages and adds conversation summaries and phone read acti
   assert.equal(inbox.conversations[0].unreadCount, 1);
   assert.equal(inbox.conversations[0].windowOpen, true);
 
-  const unauthorizedRow = new Array(MESSAGE_HEADERS.length).fill("");
-  unauthorizedRow[0] = new Date();
-  unauthorizedRow[1] = "14155550123";
-  unauthorizedRow[2] = "inbound";
-  unauthorizedRow[3] = "text";
-  unauthorizedRow[4] = "Not allowlisted";
-  unauthorizedRow[5] = "wamid.disallowed";
-  sheets.get("WhatsApp Messages").appendRow(unauthorizedRow);
-  const filteredInbox = context.getWhatsAppMessages_();
-  assert.equal(filteredInbox.messages.length, 1);
-  assert.equal(filteredInbox.messages[0].phone, "201012345678");
+  const unlistedRow = new Array(MESSAGE_HEADERS.length).fill("");
+  unlistedRow[0] = new Date();
+  unlistedRow[1] = "14155550123";
+  unlistedRow[2] = "inbound";
+  unlistedRow[3] = "text";
+  unlistedRow[4] = "Outside former recipient list";
+  unlistedRow[5] = "wamid.outside-former-list";
+  sheets.get("WhatsApp Messages").appendRow(unlistedRow);
+  const completeInbox = context.getWhatsAppMessages_();
+  assert.equal(completeInbox.messages.length, 2);
+  assert.equal(completeInbox.messages[0].phone, "14155550123");
 
-  const marked = context.markWhatsAppRead_("+201012345678");
+  const marked = context.markWhatsAppRead_("+14155550123");
   assert.equal(marked.success, true);
-  assert.equal(marked.phone, "201012345678");
+  assert.equal(marked.phone, "14155550123");
   assert.equal(marked.updated, 1);
-  assert.equal(sheets.get("WhatsApp Messages").data[1][11], true);
+  assert.equal(sheets.get("WhatsApp Messages").data[2][11], true);
 });
 
-test("campaigns require recorded consent, approved templates, allowlist, automation, and idempotency", () => {
+test("campaigns require recorded consent, approved templates, automation, and idempotency", () => {
   const roster = createSheet([
     ["ID", "Phone", "Status"],
     ["12", "201012345678", "active"],

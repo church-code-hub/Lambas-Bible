@@ -85,7 +85,6 @@ any browser-delivered file.
 | `TEST_WHATSAPP_ACCESS_TOKEN` | Meta Cloud API token for the test app |
 | `TEST_WHATSAPP_PHONE_NUMBER_ID` | Test sender phone-number ID |
 | `TEST_WHATSAPP_GATEWAY_TOKEN` | Random shared secret matching the Worker's `TEST_WHATSAPP_GAS_FORWARD_TOKEN` |
-| `TEST_WHATSAPP_ALLOWED_RECIPIENTS` | Comma-separated test recipient numbers in international format |
 | `TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES` | JSON map of allowed types to approved template names, e.g. `{"birthday":"birthday_test","qr_unsent":"qr_test"}` |
 | `TEST_WHATSAPP_TEMPLATE_LANGUAGE` | Optional default approved-template language code; defaults to `en` (e.g. `en_US` or `ar`) |
 | `TEST_WHATSAPP_GRAPH_API_VERSION` | Optional; defaults to `v23.0` |
@@ -107,16 +106,16 @@ uploads the image identified by `TEST_WHATSAPP_BIRTHDAY_IMAGE_ID` when it sends.
 The `qr_unsent` template is a text notice; QR-card delivery itself sends the
 generated card image through the separate QR-send path.
 
-The allowlist is an additional Test Mode safety boundary, not a replacement
-for recipient consent. Template, campaign, and QR-card sends require a matching
-active Test Mode contact and an opted-in row in the test-only `WhatsApp Consent`
-sheet. QR-card image sends are also restricted to WhatsApp's open 24-hour
-customer-service window; individual sends are rejected and bulk sends skip
-contacts whose window is closed. The `qr_unsent` template remains a separate
-text notice, not QR-card delivery. QR bulk sends process up to 25 contacts per
-request and can be continued from the inbox. Free-form replies are rejected
-after the 24-hour window; choose an approved template and enter any required
-template variables one per line.
+No recipient-number allowlist is used: any valid phone number can be addressed
+through the existing send actions. Template, campaign, scheduled birthday, and
+QR-card sends still require an active Test Mode contact and recorded opt-in in
+the test-only `WhatsApp Consent` sheet. QR-card image sends are also restricted
+to WhatsApp's open 24-hour customer-service window; individual sends are
+rejected and bulk sends skip contacts whose window is closed. The `qr_unsent`
+template remains a separate text notice, not QR-card delivery. QR bulk sends
+process up to 25 opted-in contacts per request and can be continued from the
+inbox. Free-form replies are rejected after the 24-hour window; choose an
+approved template and enter any required template variables one per line.
 The bulk QR and birthday controls require the Test Mode spreadsheet owner.
 
 ### Inbox images and audio
@@ -128,7 +127,7 @@ stays server-side, and the media bytes are held in page memory only. Preview
 limits are 5 MiB for images and 16 MiB for audio.
 
 During an open 24-hour reply window, the inbox can send a PNG or JPEG image up
-to 5 MiB to the selected, allowlisted test recipient. The image button sends
+to 5 MiB to a selected recipient with a valid phone number. The image button sends
 the selected image without a caption. Sending an image outside the reply window
 is blocked; use an approved template instead. This feature adds no Script
 Properties and does not change production WhatsApp behavior.
@@ -155,14 +154,14 @@ the Meta signature, and sends the shared forwarding token in the request body.
 If Apps Script redirects its response, the Worker follows only the HTTPS
 Google Content Service URL (`script.googleusercontent.com/macros/echo`) and
 never forwards the secret envelope to that response URL or any other origin.
-The Test Mode backend then checks that token, the phone-number ID, and the
-recipient allowlist before storing messages in the Test Mode spreadsheet.
+The Test Mode backend then checks that token and the phone-number ID before
+storing messages in the Test Mode spreadsheet.
 
 This cannot be reduced to only a Meta access token: inbound webhooks also
 require Meta app setup, a deployed gateway, a Test Mode GAS deployment, a
 forwarding secret, and Meta's webhook subscription. Approved templates,
-recipient consent, and the test recipient allowlist are also required for
-compliant outbound messaging. Do not connect production credentials, data,
+recorded recipient consent, and the 24-hour service window are also enforced
+for applicable outbound messages. Do not connect production credentials, data,
 or deployments to this integration. No gateway or Apps Script deployment is
 performed by this repository change.
 

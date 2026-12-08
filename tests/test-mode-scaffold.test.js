@@ -77,6 +77,7 @@ function createBackendContext({
   admins = [["Tester@Example.com", "Test User"]],
   whatsappConsentRows = [],
   whatsappRosterRows = [],
+  whatsappProperties = {},
 } = {}) {
   const propertyValues = {
     TEST_MODE_ENABLED: enabled,
@@ -87,6 +88,7 @@ function createBackendContext({
     TEST_MODE_PASSWORD: "test-password-only-for-tests",
     TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES:
       '{"qr_unsent":"qr_template","checkout_all":"checkout_template","birthday":"approved_test_template"}',
+    ...whatsappProperties,
   };
   const openedSpreadsheetIds = [];
   const testModeSessions = new Map();
@@ -556,8 +558,13 @@ test("WhatsApp reports incomplete Test Mode setup and enforces explicit consent"
       ["ID", "Name", "Birthdate", "Phone", "Drive Link", "Status"],
       ["7", "Test Person", "", "+15555550100", "", "Active"],
     ],
+    whatsappProperties: {
+      TEST_WHATSAPP_ACCESS_TOKEN: "test-access-token",
+      TEST_WHATSAPP_PHONE_NUMBER_ID: "123456789",
+      TEST_WHATSAPP_AUTOMATION_ENABLED: "true",
+    },
   });
-  const notSent = post(
+  const readyToSend = post(
     consentedContext,
     "validate_whatsapp_automation_intent",
     "test-token",
@@ -569,8 +576,7 @@ test("WhatsApp reports incomplete Test Mode setup and enforces explicit consent"
       optedIn: true,
     },
   );
-  assert.equal(notSent.success, false);
-  assert.equal(notSent.code, "WHATSAPP_RECIPIENT_NOT_ALLOWED");
+  assert.equal(readyToSend.success, true);
 });
 
 test("spreadsheet access is test-only and all sensitive properties require TEST_ names", () => {
