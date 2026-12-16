@@ -18,8 +18,14 @@
   --card-border: rgba(190, 207, 222, 0.16);
   --text-main: #f8fafc;
   --text-sub: #b6c3d1;
+  --text-muted: #aab8c9;
   --accent-gold: #f5bd55;
   --accent-gold-hover: #e9a92f;
+  --status-success: #35b987;
+  --status-info: #75a9f5;
+  --status-warning: #e9b957;
+  --status-danger: #f87171;
+  --focus-ring-color: var(--accent-gold);
   --startup-gold-soft: rgba(245, 189, 85, 0.22);
   --startup-gold-medium: rgba(245, 189, 85, 0.45);
   --startup-gold-strong: rgba(245, 189, 85, 0.75);
@@ -146,8 +152,14 @@ body.theme-light,
   --card-border: rgba(50, 71, 88, 0.14);
   --text-main: #1c2a36;
   --text-sub: #5f7180;
+  --text-muted: #607181;
   --accent-gold: #a96516;
   --accent-gold-hover: #8e5110;
+  --status-success: #16734f;
+  --status-info: #2867a8;
+  --status-warning: #835514;
+  --status-danger: #a3211a;
+  --focus-ring-color: var(--accent-gold);
   --startup-gold-soft: rgba(169, 101, 22, 0.2);
   --startup-gold-medium: rgba(169, 101, 22, 0.4);
   --startup-gold-strong: rgba(169, 101, 22, 0.72);
@@ -323,7 +335,7 @@ body[data-visual-style="minimal"] {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent-gold);
+  outline: 3px solid var(--focus-ring-color);
   outline-offset: 3px;
 }
 

@@ -1,8 +1,8 @@
-const CACHE_NAME = "lambas-test-mode-shell-v25";
+const CACHE_NAME = "lambas-test-mode-shell-v30";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./css/styles.css?v=98",
+  "./css/styles.css?v=100",
   "./css/01-foundation.css",
   "./css/02-app-chrome.css",
   "./css/03-feedback.css",
@@ -14,12 +14,22 @@ const APP_SHELL = [
   "./css/09-sync-progress.css",
   "./css/10-whatsapp.css?v=3",
   "./css/11-reports.css",
+  "./css/12-visual-assets.css",
   "./js/app-state.js?v=83",
   "./js/storage-namespace.js",
-  "./js/app-i18n.js?v=98",
+  "./js/app-i18n-ar.js?v=2",
+  "./js/app-i18n-en.js?v=2",
+  "./js/app-i18n.js?v=99",
   "./js/app-core.js?v=84",
   "./js/app-offline.js?v=80",
-  "./js/app-views.js?v=96",
+  "./js/app-views.js?v=98",
+  "./js/app-whatsapp-inbox-view.js?v=1",
+  "./js/app-notifications.js?v=1",
+  "./js/app-dashboard.js?v=2",
+  "./js/app-roster.js?v=1",
+  "./js/app-current-attendance.js?v=1",
+  "./js/app-attendance-reports-ui.js?v=1",
+  "./js/app-view-settings.js?v=1",
   "./js/app-reports.js?v=1",
   "./js/app-individual.js?v=2",
   "./js/app-auth.js?v=86",
@@ -30,7 +40,10 @@ const APP_SHELL = [
   "./manifest.json",
   "./Assets/icons/icon-192.png",
   "./Assets/icons/icon-512.png",
-  "./Assets/icons/icon-maskable-512.png"
+  "./Assets/icons/icon-maskable-512.png",
+  "./Assets/images/dashboard-welcome-strip.webp",
+  "./Assets/images/login-background-desktop.webp",
+  "./Assets/images/login-background-mobile.webp"
 ];
 
 try {

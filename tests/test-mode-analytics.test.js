@@ -3,11 +3,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { readTestModeBackendSource } = require("./helpers/test-mode-backend-source");
 
-const backendSource = fs.readFileSync(
-  path.join(__dirname, "..", "TestMode", "Backend", "Code.js"),
-  "utf8",
-);
+const backendSource = readTestModeBackendSource();
 
 function createSheet(rows = [], calls = {}) {
   const data = rows.map((row) => row.slice());

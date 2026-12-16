@@ -3,21 +3,17 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { readViewSource } = require("./helpers/test-mode-frontend-sources");
+const { readTestModeBackendSource } = require("./helpers/test-mode-backend-source");
 
 const root = path.join(__dirname, "..");
 const testModeRoot = path.join(root, "TestMode");
-const backendSource = fs.readFileSync(
-  path.join(testModeRoot, "Backend", "Code.js"),
-  "utf8",
-);
+const backendSource = readTestModeBackendSource();
 const frontendSource = fs.readFileSync(
   path.join(testModeRoot, "Frontend", "js", "app-individual.js"),
   "utf8",
 );
-const viewsSource = fs.readFileSync(
-  path.join(testModeRoot, "Frontend", "js", "app-views.js"),
-  "utf8",
-);
+const viewsSource = readViewSource();
 const htmlSource = fs.readFileSync(
   path.join(testModeRoot, "Frontend", "index.html"),
   "utf8",

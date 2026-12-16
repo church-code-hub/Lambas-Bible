@@ -3,6 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const {
+  readI18nSource,
+  readViewSource,
+} = require("./helpers/test-mode-frontend-sources");
 
 const frontendRoot = path.join(__dirname, "..", "TestMode", "Frontend");
 
@@ -41,28 +45,27 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
 
   assert.match(index, /app-whatsapp\.js\?v=6/);
   assert.match(index, /app-core\.js\?v=84/);
-  assert.match(index, /styles\.css\?v=98/);
+  assert.match(index, /styles\.css\?v=100/);
   assert.match(serviceWorker, /app-whatsapp\.js\?v=6/);
   assert.match(serviceWorker, /app-core\.js\?v=84/);
-  assert.match(serviceWorker, /styles\.css\?v=98/);
+  assert.match(serviceWorker, /styles\.css\?v=100/);
   assert.match(styles, /10-whatsapp\.css\?v=3/);
   assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=3/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v25/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v30/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
-  const i18n = fs.readFileSync(
-    path.join(frontendRoot, "js", "app-i18n.js"),
-    "utf8",
-  );
   const moduleSource = fs.readFileSync(
     path.join(frontendRoot, "js", "app-whatsapp.js"),
     "utf8",
   );
   const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
   const context = vm.createContext({});
-  vm.runInContext(`${i18n}\nglobalThis.__translations = translations;`, context);
+  vm.runInContext(
+    `${readI18nSource()}\nglobalThis.__translations = translations;`,
+    context,
+  );
   const translations = context.__translations;
   const keys = new Set([
     ...Array.from(moduleSource.matchAll(/whatsAppText\("([^"]+)"/g), (match) =>
@@ -98,7 +101,7 @@ test("WhatsApp inbox selectors and script order match the Test Mode page", () =>
     assert.ok(ids.has(id), `WhatsApp UI references missing element ${id}`);
   assert.ok(
     index.indexOf('src="./js/app-whatsapp.js?v=6"') >
-      index.indexOf('src="./js/app-views.js?v=96"'),
+      index.indexOf('src="./js/app-view-settings.js?v=1"'),
     "WhatsApp overrides should load after the existing view functions",
   );
 });
@@ -243,10 +246,7 @@ test("WhatsApp media cache is cleared when leaving the inbox", () => {
     path.join(frontendRoot, "js", "app-whatsapp.js"),
     "utf8",
   );
-  const viewSource = fs.readFileSync(
-    path.join(frontendRoot, "js", "app-views.js"),
-    "utf8",
-  );
+  const viewSource = readViewSource();
   const clearFunction =
     source.match(/function whatsAppClearMediaState\(\) \{[\s\S]*?\n\}/)
       ?.[0] || "";

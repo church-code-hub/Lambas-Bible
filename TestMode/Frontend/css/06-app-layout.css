@@ -30,6 +30,14 @@
   padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
 }
 
+#appSidebar:not([hidden]) ~ #mainContainer {
+  inset-inline-start: var(--app-sidebar-width, 248px);
+}
+
+.container.has-app-navigation {
+  padding-bottom: 32px;
+}
+
 .container.is-dashboard-view {
   width: 100%;
   max-width: none;
@@ -87,12 +95,14 @@
   position: fixed;
   inset: var(--app-bar-height, 64px) 0 0;
   z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  align-items: stretch;
+  justify-items: center;
+  gap: clamp(24px, 5vw, 72px);
   justify-content: center;
   overflow: auto;
-  padding: clamp(20px, 5vw, 48px);
+  padding: clamp(20px, 4vw, 64px);
   isolation: isolate;
   background:
     radial-gradient(
@@ -102,7 +112,37 @@
     ),
     var(--bg-gradient);
   pointer-events: auto;
-  text-align: center;
+  text-align: start;
+}
+
+.login-brand-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: min(100%, 740px);
+  min-height: min(68vh, 620px);
+  flex-direction: column;
+  justify-content: flex-end;
+  align-self: center;
+  padding: clamp(24px, 4vw, 56px);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--app-card-radius);
+  color: #fff;
+  text-align: start;
+}
+
+.login-brand-panel h2 {
+  margin-block-end: 8px;
+  font-size: clamp(28px, 4vw, 48px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.login-brand-panel p {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: clamp(14px, 1.5vw, 18px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .login-view::before {
@@ -119,6 +159,8 @@
 .login-panel {
   position: relative;
   z-index: 2;
+  align-self: center;
+  justify-self: start;
   width: min(100%, 460px);
   padding: clamp(24px, 5vw, 38px);
   border: 1px solid var(--card-border);
@@ -132,7 +174,7 @@
   width: 76px;
   height: 76px;
   place-items: center;
-  margin: 0 auto 18px;
+  margin: 0 0 18px;
   border: 1px solid var(--glass-edge);
   border-radius: 22px;
   background: var(--glass-surface);
@@ -151,6 +193,7 @@
   color: var(--text-main);
   font-size: 28px;
   font-weight: 750;
+  text-align: start;
 }
 
 .login-instruction {
@@ -183,8 +226,102 @@
 .login-signin {
   display: flex;
   min-height: 44px;
-  justify-content: center;
+  justify-content: flex-start;
   margin-top: 8px;
+}
+
+@media (max-width: 760px) {
+  #appSidebar:not([hidden]) ~ #mainContainer {
+    inset-inline: 0;
+  }
+
+  .app-sidebar {
+    inset-block: auto 0;
+    inset-inline: 0;
+    width: auto;
+    min-height: calc(68px + env(safe-area-inset-bottom, 0px));
+    gap: 0;
+    padding: 5px 6px calc(5px + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-block-start: 1px solid var(--card-border);
+    background: color-mix(in srgb, var(--select-option-bg) 96%, transparent);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16);
+  }
+
+  .app-sidebar-brand,
+  .app-sidebar-test-label,
+  .app-sidebar-link[data-mobile-hide] {
+    display: none !important;
+  }
+
+  .app-sidebar-nav {
+    width: 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 3px;
+    overflow: hidden;
+  }
+
+  .app-sidebar-link,
+  .app-sidebar .home-btn {
+    min-height: 56px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    border-radius: 10px;
+    font-size: clamp(9px, 2.45vw, 11px);
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .app-sidebar-link > i {
+    width: 25px;
+    height: 25px;
+    flex-basis: 25px;
+    border: 0;
+    background: transparent;
+    font-size: 16px;
+  }
+
+  .app-sidebar-link[aria-current="page"] {
+    box-shadow: inset 0 2px 0 var(--accent-gold);
+  }
+
+  .container.has-app-navigation,
+  .container.has-home-navigation {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .login-view {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 0;
+    padding: clamp(18px, 5vw, 32px);
+  }
+
+  .login-brand-panel {
+    display: none;
+  }
+
+  .login-panel {
+    justify-self: center;
+    width: min(100%, 460px);
+    padding: clamp(22px, 6vw, 34px);
+  }
+
+  .login-mark {
+    margin-inline: auto;
+  }
+
+  .login-title,
+  .login-instruction {
+    text-align: center;
+  }
+
+  .login-signin {
+    justify-content: center;
+  }
 }
 
 .container::before {

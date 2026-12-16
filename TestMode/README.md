@@ -6,6 +6,20 @@ backend. The root production app remains the default. Do not copy this backend
 into `Backend/Code.js`, use the production GAS project, or deploy from this
 checkout without a separately approved release.
 
+The Test Mode frontend keeps its classic scripts ordered in `Frontend/index.html`.
+Arabic and English translations live in separate scripts, and view code is split
+by responsibility across `app-views.js`, the WhatsApp inbox, notifications,
+dashboard, roster, current-attendance, attendance-report, and view-settings
+scripts. Keep that order in the service-worker shell as well; the production
+frontend and its Apps Script deployment source are unchanged.
+
+The three Test Mode visual assets are isolated in `Frontend/Assets/images/` and
+`Frontend/css/12-visual-assets.css`. To promote them later, copy those files to
+the matching production paths, add the stylesheet import to the production CSS
+entry point, precache the stylesheet and images, and bump the production
+service-worker cache version. The selectors use the existing login and
+dashboard markup, so no page-structure changes are needed.
+
 ## Required isolation before provisioning
 
 Create a dedicated Google account or execution identity and a separate GAS
@@ -18,8 +32,10 @@ value: test code must never open it.
 
 ## Backend setup
 
-1. Copy `Backend/Code.js` and `Backend/appsscript.json` into the dedicated
-   test GAS project.
+1. Copy `Backend/Code.js` into the test project's `Code.gs`, copy
+   `Backend/appsscript.json`, and create a server-side `.gs` file for each
+   companion `.gs` module in `Backend/`. Keep all modules in the same dedicated
+   test GAS project; Apps Script shares their top-level functions.
 2. Create a new test spreadsheet with an `Admins` sheet. Put `Email` and
    `Name` in the first row and add each authorized Test Mode user's email and
    display name in the rows below. Email matching trims whitespace and ignores
@@ -62,6 +78,26 @@ value: test code must never open it.
    every constraint are left untouched.
 4. Deploy the GAS project separately as a web app. Use its test OAuth client
    and confirm the deployment executes as the dedicated test identity.
+
+### Backend source modules
+
+The Test Mode backend is divided by responsibility:
+
+- `Code.js` contains API entry points, Test Mode isolation checks, and the
+  existing QR encryption/decryption and card-generation routines.
+- `TestAnalytics.gs` contains analytics summaries and drilldowns.
+- `TestModeSessions.gs` contains Test Mode session and password handling.
+- `WhatsApp.gs` contains WhatsApp campaigns, messages, media, and webhook code.
+- `PushNotificationsAndSync.gs` contains push registration, notifications, and
+  offline event synchronization.
+- `AdminSettings.gs` contains administrator, settings, and card-sharing actions.
+- `AttendanceAndReports.gs` contains attendance rules, audits, reports, and
+  exports.
+- `RosterManagement.gs` contains roster schema, lookup, and management logic.
+
+Keep the companion files alongside `Code.gs` in the Test Mode GAS project.
+Deploy the complete project, not `Code.gs` by itself. QR algorithms and
+card-generation routines remain in the core file unchanged.
 
 ## WhatsApp Test Integration
 
@@ -173,8 +209,9 @@ Focused local checks:
 If settings-password checks fail after changing the password, the saved
 `Password` row in the test `Settings` sheet is authoritative; the initial
 `TEST_INITIAL_SETTINGS_PASSWORD` Script Property is only used when creating
-that sheet. Deploy the current `TestMode/Backend/Code.js` to the separate test
-GAS project after updating it. API actions require the test user's email to be present in the test
+that sheet. Deploy `TestMode/Backend/Code.js` together with all companion `.gs`
+modules to the separate Test Mode GAS project after updating any backend file.
+API actions require the test user's email to be present in the test
 spreadsheet's `Admins` sheet. No `_TEST_MODE` marker sheet or
 `TestModeConfig.gs` email list is required. The test export folder still needs
 its `LAMBAS_TEST_ONLY` description as a separate cleanup safety check.
@@ -265,14 +302,18 @@ The shared Test Mode interface uses consistent surfaces, control sizes, focus
 states, and spacing across its header, dashboard, and forms. The dashboard
 keeps the existing one-, two-, and three-column layouts and provides a
 **Customize Dashboard** editor. A signed-in Test Mode account can
-reorder its action shortcuts using pointer dragging or the move buttons and
-resize tiles. On touch screens, press and hold an enabled shortcut to open the
-editor. Dashboard area filters organize the unchanged shortcuts by attendance,
-people, reports, communication, and administration. Saving stores preferences
-in Test Mode's namespaced browser storage under the account email; the previous
-shared layout setting is migrated when an account has no saved dashboard
-preferences. Cancel discards the current edit session, and reset requires
-confirmation.
+reorder its action shortcuts using pointer dragging or the move buttons, show or
+hide shortcuts, and resize tiles. On touch screens, press and hold an enabled
+shortcut to open the editor. Dashboard area filters organize shortcuts by
+attendance, people, reports, communication, and administration. Saving stores
+preferences in Test Mode's namespaced browser storage under the account email;
+the previous shared layout setting is migrated when an account has no saved
+dashboard preferences. Cancel discards the current edit session, and reset
+requires confirmation.
+
+After authorization, primary navigation uses a responsive sidebar that becomes
+a five-destination bottom dock on narrow screens. The sign-in view uses the
+desktop or mobile Test Mode background image at the matching viewport size.
 
 The Appearance settings include system/light/dark modes, five palettes, three
 visual styles, compact/comfortable density, and rounded/soft/square corners.

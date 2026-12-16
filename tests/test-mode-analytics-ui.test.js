@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { readI18nSource } = require("./helpers/test-mode-frontend-sources");
 
 const testModeRoot = path.join(__dirname, "..", "TestMode");
 const frontendRoot = path.join(testModeRoot, "Frontend");
@@ -21,9 +22,9 @@ test("analytics report is linked into the Test Mode shell without response cachi
   assert.match(html, /id="analyticsDashboardView"/);
   assert.match(html, /id="analyticsDashboardAction"/);
   assert.ok(html.indexOf('src="./js/app-reports.js?v=1"') >
-    html.indexOf('src="./js/app-views.js?v=96"'));
+    html.indexOf('src="./js/app-view-settings.js?v=1"'));
   assert.match(styles, /11-reports\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v25/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v30/);
   assert.ok(serviceWorker.includes('"./css/11-reports.css"'));
   assert.ok(serviceWorker.includes('"./js/app-reports.js?v=1"'));
   assert.match(core, /action\.startsWith\("get_test_analytics_"\)\) return false/);
@@ -53,9 +54,11 @@ test("analytics range validation rejects invalid, future, and oversized ranges",
 test("analytics UI and HTML strings have Arabic and English translations", () => {
   const html = readFrontend("index.html");
   const reports = readFrontend("js/app-reports.js");
-  const i18n = readFrontend("js/app-i18n.js");
   const context = vm.createContext({});
-  vm.runInContext(`${i18n}\nglobalThis.analyticsTranslations = translations;`, context);
+  vm.runInContext(
+    `${readI18nSource()}\nglobalThis.analyticsTranslations = translations;`,
+    context,
+  );
   const keys = new Set([
     ...Array.from(reports.matchAll(/analyticsText\("([^"]+)"\)/g), (match) => match[1]),
     ...Array.from(

@@ -47,7 +47,7 @@
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#0d1b2a" />
     <link rel="apple-touch-icon" href="Assets/icons/icon-192.png" />
-    <link rel="stylesheet" href="./css/styles.css?v=98" />
+    <link rel="stylesheet" href="./css/styles.css?v=100" />
   </head>
   <body data-theme="dark">
     <div class="ambient-blobs" aria-hidden="true">
@@ -184,19 +184,128 @@
       </div>
     </header>
 
-    <button
-      type="button"
-      id="homeBtn"
-      class="icon-btn home-btn"
-      style="display: none"
-      onclick="handleHomeNavigation()"
-      title="الرئيسية"
-      data-i18n-title="home"
-      aria-label="الرئيسية"
-      data-i18n-aria-label="home"
-    >
-      <i class="fa-solid fa-house" aria-hidden="true"></i>
-    </button>
+    <aside id="appSidebar" class="app-sidebar" hidden>
+      <div class="app-sidebar-brand">
+        <img src="./Assets/icons/icon-192.png" alt="" aria-hidden="true" />
+        <span>Lambas Bible</span>
+      </div>
+      <nav
+        id="appPrimaryNavigation"
+        class="app-sidebar-nav"
+        aria-label="Main navigation"
+        data-i18n-aria-label="appNavigationLabel"
+      >
+        <button
+          type="button"
+          id="homeBtn"
+          class="app-sidebar-link home-btn"
+          data-nav-view="dashboardView"
+          onclick="handleHomeNavigation()"
+          data-i18n-aria-label="home"
+          aria-label="Home"
+        >
+          <i class="fa-solid fa-house" aria-hidden="true"></i>
+          <span data-i18n="home">Home</span>
+        </button>
+        <button
+          type="button"
+          id="scanViewNav"
+          class="app-sidebar-link"
+          data-nav-view="scanView"
+          data-mobile-primary
+          onclick="showView('scanView')"
+          data-i18n-aria-label="scanQr"
+          aria-label="Scan QR"
+        >
+          <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+          <span data-i18n="scanQr">Scan QR</span>
+        </button>
+        <button
+          type="button"
+          id="rosterViewNav"
+          class="app-sidebar-link"
+          data-nav-view="rosterView"
+          data-mobile-hide
+          data-online-only
+          onclick="openRosterManagement()"
+          data-i18n-aria-label="manageRoster"
+          aria-label="Manage people"
+        >
+          <i class="fa-solid fa-address-book" aria-hidden="true"></i>
+          <span data-i18n="manageRoster">Manage people</span>
+        </button>
+        <button
+          type="button"
+          id="currentAttendeesViewNav"
+          class="app-sidebar-link"
+          data-nav-view="currentAttendeesView"
+          data-mobile-hide
+          data-online-only
+          onclick="openCurrentAttendeesView()"
+          data-i18n-aria-label="currentAttendeesTitle"
+          aria-label="Current attendance"
+        >
+          <i class="fa-solid fa-people-group" aria-hidden="true"></i>
+          <span data-i18n="currentAttendeesTitle">Current attendance</span>
+        </button>
+        <button
+          type="button"
+          id="whatsAppViewNav"
+          class="app-sidebar-link"
+          data-nav-view="whatsAppView"
+          data-mobile-primary
+          data-online-only
+          onclick="openWhatsAppInbox()"
+          data-i18n-aria-label="whatsAppInboxTitle"
+          aria-label="WhatsApp messages"
+        >
+          <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+          <span data-i18n="whatsAppInboxTitle">WhatsApp messages</span>
+        </button>
+        <button
+          type="button"
+          id="attendanceReportViewNav"
+          class="app-sidebar-link"
+          data-nav-view="attendanceReportView"
+          data-mobile-primary
+          data-online-only
+          onclick="openAttendanceReport()"
+          data-i18n-aria-label="attendanceReports"
+          aria-label="Attendance reports"
+        >
+          <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
+          <span data-i18n="attendanceReports">Attendance reports</span>
+        </button>
+        <button
+          type="button"
+          id="analyticsDashboardViewNav"
+          class="app-sidebar-link"
+          data-nav-view="analyticsDashboardView"
+          data-mobile-hide
+          data-online-only
+          onclick="openAnalyticsDashboard()"
+          data-i18n-aria-label="analyticsDashboardTitle"
+          aria-label="Analytics center"
+        >
+          <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+          <span data-i18n="analyticsDashboardTitle">Analytics center</span>
+        </button>
+        <button
+          type="button"
+          id="appSettingsViewNav"
+          class="app-sidebar-link"
+          data-nav-view="appSettingsView"
+          data-mobile-primary
+          onclick="openAppSettings()"
+          data-i18n-aria-label="appSettingsTitle"
+          aria-label="App settings"
+        >
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span data-i18n="appSettingsTitle">App settings</span>
+        </button>
+      </nav>
+      <span class="app-sidebar-test-label">TEST MODE</span>
+    </aside>
 
     <div class="container" id="mainContainer">
       <div id="loader" class="loader-overlay" role="status" aria-live="polite">
@@ -211,6 +320,10 @@
 
       <!-- 0. Login View -->
       <div id="loginView" class="login-view">
+        <section class="login-brand-panel" aria-labelledby="loginBrandTitle">
+          <h2 id="loginBrandTitle" data-i18n="loginBrandTitle">Lambas Bible</h2>
+          <p data-i18n="loginBrandTagline">Study · Connect · Grow</p>
+        </section>
         <div class="login-panel">
           <div class="login-mark" aria-hidden="true">
             <img src="Assets/icons/icon-192.png" alt="" />
@@ -234,20 +347,26 @@
       </div>
 
       <div id="testModePasswordView" class="login-view test-mode-password-view" style="display: none">
-        <div class="login-mark" aria-hidden="true">
-          <img src="Assets/icons/icon-192.png" alt="" />
+        <section class="login-brand-panel" aria-labelledby="passwordBrandTitle">
+          <h2 id="passwordBrandTitle" data-i18n="loginBrandTitle">Lambas Bible</h2>
+          <p data-i18n="loginBrandTagline">Study · Connect · Grow</p>
+        </section>
+        <div class="login-panel">
+          <div class="login-mark" aria-hidden="true">
+            <img src="Assets/icons/icon-192.png" alt="" />
+          </div>
+          <h1 class="login-title" data-i18n="testModePasswordTitle">Test Mode password</h1>
+          <p class="login-instruction" data-i18n="testModePasswordInstructions">
+            Enter the password provided by the Test Mode administrator.
+          </p>
+          <form id="testModePasswordForm" onsubmit="submitTestModePassword(event)">
+            <label for="testModePasswordInput" data-i18n="testModePasswordLabel">Test Mode password</label>
+            <input id="testModePasswordInput" type="password" autocomplete="current-password"
+              minlength="1" maxlength="256" required />
+            <button id="testModePasswordSubmit" class="btn" type="submit" data-i18n="testModePasswordContinue">Continue</button>
+          </form>
+          <p id="testModePasswordError" class="report-note" role="alert" aria-live="assertive"></p>
         </div>
-        <h1 class="login-title" data-i18n="testModePasswordTitle">Test Mode password</h1>
-        <p class="login-instruction" data-i18n="testModePasswordInstructions">
-          Enter the password provided by the Test Mode administrator.
-        </p>
-        <form id="testModePasswordForm" onsubmit="submitTestModePassword(event)">
-          <label for="testModePasswordInput" data-i18n="testModePasswordLabel">Test Mode password</label>
-          <input id="testModePasswordInput" type="password" autocomplete="current-password"
-            minlength="1" maxlength="256" required />
-          <button id="testModePasswordSubmit" class="btn" type="submit" data-i18n="testModePasswordContinue">Continue</button>
-        </form>
-        <p id="testModePasswordError" class="report-note" role="alert" aria-live="assertive"></p>
       </div>
 
       <!-- 1. Dashboard View -->
@@ -1667,10 +1786,19 @@
     </div>
 
   <script src="./js/app-state.js?v=83"></script>
-  <script src="./js/app-i18n.js?v=98"></script>
+  <script src="./js/app-i18n-ar.js?v=2"></script>
+  <script src="./js/app-i18n-en.js?v=2"></script>
+  <script src="./js/app-i18n.js?v=99"></script>
   <script src="./js/app-core.js?v=84"></script>
   <script src="./js/app-offline.js?v=80"></script>
-  <script src="./js/app-views.js?v=96"></script>
+  <script src="./js/app-views.js?v=98"></script>
+  <script src="./js/app-whatsapp-inbox-view.js?v=1"></script>
+  <script src="./js/app-notifications.js?v=1"></script>
+  <script src="./js/app-dashboard.js?v=2"></script>
+  <script src="./js/app-roster.js?v=1"></script>
+  <script src="./js/app-current-attendance.js?v=1"></script>
+  <script src="./js/app-attendance-reports-ui.js?v=1"></script>
+  <script src="./js/app-view-settings.js?v=1"></script>
   <script src="./js/app-reports.js?v=1"></script>
   <script src="./js/app-individual.js?v=2"></script>
   <script src="./js/app-auth.js?v=86"></script>
