@@ -45,14 +45,20 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
 
   assert.match(index, /app-whatsapp\.js\?v=6/);
   assert.match(index, /app-core\.js\?v=84/);
-  assert.match(index, /styles\.css\?v=101/);
+  assert.match(index, /app-cards-admin\.js\?v=79/);
+  assert.match(index, /app-i18n-ar\.js\?v=4/);
+  assert.match(index, /app-i18n-en\.js\?v=4/);
+  assert.match(index, /styles\.css\?v=103/);
   assert.match(serviceWorker, /app-whatsapp\.js\?v=6/);
   assert.match(serviceWorker, /app-core\.js\?v=84/);
-  assert.match(serviceWorker, /styles\.css\?v=101/);
+  assert.match(serviceWorker, /app-cards-admin\.js\?v=79/);
+  assert.match(serviceWorker, /app-i18n-ar\.js\?v=4/);
+  assert.match(serviceWorker, /app-i18n-en\.js\?v=4/);
+  assert.match(serviceWorker, /styles\.css\?v=103/);
   assert.match(styles, /10-whatsapp\.css\?v=3/);
   assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=3/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v31/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v34/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -79,6 +85,47 @@ test("WhatsApp inbox strings exist in both Test Mode languages", () => {
   for (const key of keys) {
     assert.ok(translations.ar[key], `Arabic translation is missing ${key}`);
     assert.ok(translations.en[key], `English translation is missing ${key}`);
+  }
+});
+
+test("Add Servant records an explicit opt-in choice and propagates it through sync", () => {
+  const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
+  const adminScript = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-cards-admin.js"),
+    "utf8",
+  );
+  const syncScript = fs.readFileSync(
+    path.join(frontendRoot, "..", "Backend", "PushNotificationsAndSync.gs"),
+    "utf8",
+  );
+  const backendScript = fs.readFileSync(
+    path.join(frontendRoot, "..", "Backend", "Code.js"),
+    "utf8",
+  );
+  const checkbox = index.match(
+    /<input(?=[^>]*id="newStudentWhatsAppOptIn")[^>]*>/,
+  )?.[0];
+  assert.ok(checkbox, "Add Servant should include a WhatsApp opt-in checkbox");
+  assert.doesNotMatch(checkbox, /\bchecked\b/);
+  assert.match(index, /aria-describedby="newStudentWhatsAppOptInHelp"/);
+  assert.equal((adminScript.match(/whatsappOptIn,/g) || []).length, 2);
+  assert.match(syncScript, /whatsappOptIn:\s*event\.whatsappOptIn === true/);
+  assert.match(backendScript, /whatsappOptIn:\s*data\.whatsappOptIn === true/);
+
+  const context = vm.createContext({});
+  vm.runInContext(
+    `${readI18nSource()}\nglobalThis.__translations = translations;`,
+    context,
+  );
+  for (const language of ["en", "ar"]) {
+    for (const key of [
+      "whatsAppAddOptIn",
+      "whatsAppAddOptInHelp",
+      "whatsAppOptInPhoneRequired",
+      "whatsAppQrConsentRequired",
+    ]) {
+      assert.ok(context.__translations[language][key], `${language} is missing ${key}`);
+    }
   }
 });
 
@@ -130,6 +177,7 @@ test("WhatsApp inbox appears before setup controls and uses a mobile chat layout
 });
 
 test("WhatsApp workspace fills the available desktop and mobile viewport", () => {
+  const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
   const styles = fs.readFileSync(
     path.join(frontendRoot, "css", "14-whatsapp-workspace.css"),
     "utf8",
@@ -144,7 +192,27 @@ test("WhatsApp workspace fills the available desktop and mobile viewport", () =>
   assert.match(styles, /#whatsAppInboxLayout\.whatsapp-inbox\s*\{[^}]*flex:\s*1 1 0/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*inset-block-end:\s*calc\(68px/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(index, /class="whatsapp-context-panel"[\s\S]*class="whatsapp-connection-details" open[\s\S]*id="whatsAppCampaigns"/);
+  assert.match(styles, /@media \(min-width: 1180px\)[\s\S]*grid-template-columns:\s*minmax\(270px,\s*31%\)\s*minmax\(0,\s*1fr\)\s*minmax\(230px,\s*250px\)/);
+  assert.match(styles, /#whatsAppView \.whatsapp-reply-composer textarea/);
+  assert.match(styles, /#whatsAppView \.whatsapp-reply-composer select:disabled/);
+  assert.match(styles, /#whatsAppView \.whatsapp-composer-actions \.btn:focus-visible/);
+  assert.match(styles, /#whatsAppView \.whatsapp-send-button:not\(:disabled\):hover/);
+  assert.match(index, /id="whatsAppSendButton"[\s\S]*class="whatsapp-send-label" data-i18n="whatsAppReply"/);
+  assert.match(styles, /#whatsAppView \.whatsapp-status-grid dt/);
+  assert.match(styles, /@media \(max-width: 760px\)[\s\S]*max-height:\s*min\(20vh,\s*140px\)/);
   assert.match(serviceWorker, /css\/14-whatsapp-workspace\.css/);
+  const views = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-views.js"),
+    "utf8",
+  );
+  assert.match(index, /app-views\.js\?v=100/);
+  assert.match(serviceWorker, /app-views\.js\?v=100/);
+  const displaySelection =
+    views.match(/const activeViewDisplay =([\s\S]*?);[\s\S]*?el\.style\.display/)?.[1] ||
+    "";
+  assert.match(displaySelection, /id === "whatsAppView"/);
+  assert.match(displaySelection, /\? "grid"/);
 });
 
 test("WhatsApp inbox exposes the image-send and media-preview actions", () => {

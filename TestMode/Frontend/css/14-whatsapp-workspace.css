@@ -5,15 +5,14 @@
 }
 
 #mainContainer.is-whatsapp-view > #whatsAppView:not(#dashboardView):not(#loginView) {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: 100%;
   max-width: none;
   height: 100%;
   min-height: 0;
   flex: 1 1 auto;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-self: stretch;
   gap: 10px;
   margin: 0;
   padding: clamp(10px, 1.35vw, 18px);
@@ -21,6 +20,8 @@
 }
 
 #whatsAppView .whatsapp-page-header {
+  grid-column: 1;
+  grid-row: 1;
   min-height: 52px;
   flex: 0 0 auto;
   align-items: center;
@@ -39,7 +40,34 @@
   font-size: 11px;
 }
 
+#whatsAppView #whatsAppAutomationStatus {
+  max-width: 70ch;
+  color: var(--text-sub);
+  font-size: 11px;
+}
+
+#whatsAppView .whatsapp-refresh-button {
+  width: auto;
+  min-width: 132px;
+  min-height: 42px;
+  flex: 0 0 auto;
+}
+
+#whatsAppView > .whatsapp-error {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 0;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, #c95748 38%, var(--card-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, #c95748 9%, var(--card-bg));
+  line-height: 1.5;
+}
+
 #whatsAppInboxLayout.whatsapp-inbox {
+  grid-column: 1;
+  grid-row: 3;
   grid-template-columns: minmax(280px, 32%) minmax(0, 1fr);
   min-height: 0;
   flex: 1 1 0;
@@ -70,6 +98,123 @@
   flex: 1 1 0;
 }
 
+#whatsAppView .whatsapp-reply-composer {
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--card-bg);
+}
+
+#whatsAppView .whatsapp-reply-composer textarea,
+#whatsAppView .whatsapp-reply-composer select {
+  min-width: 0;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--text-main);
+}
+
+#whatsAppView .whatsapp-reply-composer textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+#whatsAppView .whatsapp-reply-composer #whatsAppTemplateParameters {
+  min-height: 76px;
+}
+
+#whatsAppView .whatsapp-reply-composer select {
+  min-width: min(100%, 240px);
+  cursor: pointer;
+}
+
+#whatsAppView .whatsapp-reply-composer textarea:disabled,
+#whatsAppView .whatsapp-reply-composer select:disabled {
+  background: color-mix(in srgb, var(--text-sub) 8%, var(--input-bg));
+  color: var(--text-sub);
+  cursor: not-allowed;
+}
+
+#whatsAppView .whatsapp-reply-composer textarea::placeholder {
+  color: var(--text-sub);
+  opacity: 0.8;
+}
+
+#whatsAppView .whatsapp-reply-composer textarea:focus-visible,
+#whatsAppView .whatsapp-reply-composer select:focus-visible {
+  border-color: #25a884;
+  outline: 2px solid color-mix(in srgb, #25a884 45%, transparent);
+  outline-offset: 1px;
+}
+
+#whatsAppView #whatsAppTemplateParametersLabel {
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#whatsAppView .whatsapp-reply-composer.is-template-mode {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+#whatsAppView .whatsapp-reply-composer.is-template-mode > textarea:first-of-type,
+#whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppTemplateParametersLabel,
+#whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppTemplateParameters,
+#whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppTemplateHelp {
+  grid-column: 1 / -1;
+}
+
+#whatsAppView .whatsapp-reply-composer.is-template-mode .whatsapp-composer-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+
+#whatsAppView .whatsapp-send-button:disabled,
+#whatsAppView .whatsapp-attach-image-button:disabled,
+#whatsAppView .whatsapp-composer-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+#whatsAppView .whatsapp-composer-actions .btn {
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
+}
+
+#whatsAppView .whatsapp-send-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 96px;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #0b7567;
+  color: #fff;
+  font-weight: 750;
+}
+
+#whatsAppView .whatsapp-send-button:not(:disabled):hover {
+  background: #085f55;
+  transform: translateY(-1px);
+}
+
+#whatsAppView .whatsapp-composer-actions .btn:focus-visible {
+  outline: 2px solid #25a884;
+  outline-offset: 2px;
+}
+
 #whatsAppInboxLayout .whatsapp-conversation {
   transition:
     background-color 150ms ease,
@@ -80,12 +225,23 @@
   border-inline-start: 3px solid #25a884;
 }
 
-#whatsAppView .whatsapp-connection-details,
-#whatsAppView .whatsapp-campaigns {
+#whatsAppView .whatsapp-context-panel .whatsapp-connection-details,
+#whatsAppView .whatsapp-context-panel .whatsapp-campaigns {
   flex: 0 0 auto;
   margin: 0;
-  padding: 9px 13px;
-  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+}
+
+#whatsAppView .whatsapp-context-panel summary {
+  min-height: 28px;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
 }
 
 #whatsAppView .whatsapp-campaigns > summary {
@@ -104,6 +260,61 @@
 #whatsAppView .whatsapp-campaigns[open] {
   max-height: min(34vh, 300px);
   overflow: auto;
+}
+
+#whatsAppView .whatsapp-context-panel {
+  grid-column: 1;
+  grid-row: 4;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#whatsAppView .whatsapp-status-grid {
+  display: block;
+  margin: 12px 0;
+}
+
+#whatsAppView .whatsapp-status-grid dt {
+  margin-block-start: 10px;
+  color: var(--text-sub);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+#whatsAppView .whatsapp-status-grid dd {
+  margin: 3px 0 0;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--card-border);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+#whatsAppView .whatsapp-context-panel .report-note {
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+#whatsAppView .whatsapp-campaign-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+#whatsAppView .whatsapp-campaign-actions .btn {
+  min-height: 42px;
+  justify-content: center;
+}
+
+#whatsAppView .whatsapp-campaigns > p {
+  margin-block: 10px 0;
 }
 
 @keyframes whatsapp-thread-enter {
@@ -162,11 +373,64 @@
   #whatsAppInboxLayout .whatsapp-thread-panel {
     padding: 0;
   }
+
+  #whatsAppView .whatsapp-context-panel {
+    max-height: min(20vh, 140px);
+    flex: 0 0 auto;
+  }
+
+  #whatsAppView .whatsapp-context-panel .whatsapp-connection-details,
+  #whatsAppView .whatsapp-context-panel .whatsapp-campaigns {
+    padding: 10px 12px;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1179px) {
+  #whatsAppView .whatsapp-context-panel {
+    max-height: 220px;
+  }
+}
+
+@media (min-width: 1180px) {
+  #mainContainer.is-whatsapp-view > #whatsAppView:not(#dashboardView):not(#loginView) {
+    display: grid;
+    grid-template-columns: minmax(270px, 31%) minmax(0, 1fr) minmax(230px, 250px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-content: stretch;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  #whatsAppView .whatsapp-page-header,
+  #whatsAppView > .whatsapp-error {
+    grid-column: 1 / 3;
+  }
+
+  #whatsAppView .whatsapp-page-header {
+    grid-row: 1;
+  }
+
+  #whatsAppView > .whatsapp-error {
+    grid-row: 2;
+  }
+
+  #whatsAppInboxLayout.whatsapp-inbox {
+    grid-column: 1 / 3;
+    grid-row: 3;
+    width: 100%;
+    height: 100%;
+  }
+
+  #whatsAppView .whatsapp-context-panel {
+    grid-column: 3;
+    grid-row: 3;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #whatsAppInboxLayout .whatsapp-conversation,
-  #whatsAppInboxLayout.has-active-conversation .whatsapp-thread-panel {
+  #whatsAppInboxLayout.has-active-conversation .whatsapp-thread-panel,
+  #whatsAppView .whatsapp-composer-actions .btn {
     animation: none;
     transition: none;
   }

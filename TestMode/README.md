@@ -27,9 +27,10 @@ study totals and topic breakdowns remain unavailable until a supported source
 exists. No sample metrics are substituted. The requested Bible Reader is not
 included in this scope.
 
-The WhatsApp inbox uses a full-height two-pane workspace on desktop and keeps
-its conversation-list/thread switch on mobile. Setup and campaign tools remain
-available in disclosures below the inbox. This is a layout-only change:
+The WhatsApp view uses a full-height workspace with the conversation list and
+thread in the main area and a setup/campaign context panel alongside them on
+wide screens. Narrow layouts place that panel below the inbox, and mobile keeps
+its conversation-list/thread switch. This is a layout-only change:
 Test Mode authorization, recipient-consent checks, approved-template rules,
 customer-service-window checks, and server-side campaign limits are unchanged.
 
@@ -152,19 +153,21 @@ placeholder, `{{1}}`, which the sender fills with the contact's first name.
 The birthday template also needs an image header. The media uploaded while
 creating the Meta template is a review example; the birthday sender still
 uploads the image identified by `TEST_WHATSAPP_BIRTHDAY_IMAGE_ID` when it sends.
-The `qr_unsent` template is a text notice; QR-card delivery itself sends the
-generated card image through the separate QR-send path.
+The `qr_unsent` template must be an approved image-header template with a body
+placeholder for the contact's first name. QR images are uploaded from the
+Test Mode Drive folder for each template send and passed to Meta as media IDs.
 
 No recipient-number allowlist is used: any valid phone number can be addressed
 through the existing send actions. Template, campaign, scheduled birthday, and
 bulk QR sends still require an active Test Mode contact and recorded opt-in in
-the test-only `WhatsApp Consent` sheet. Individual QR-card sends, including
-sharing a card and sending it after adding a servant, do not require recorded
-opt-in; they still require an active contact, a valid number, and an open
-WhatsApp 24-hour customer-service window. Bulk QR sends skip contacts without
-recorded opt-in or whose window is closed. The `qr_unsent` template remains a
-separate text notice, not QR-card delivery. QR bulk sends process up to 25
-opted-in contacts per request and can be continued from the inbox. Free-form
+the test-only `WhatsApp Consent` sheet. The Add Servant form records opt-in
+only when its unchecked-by-default checkbox is selected; if consent cannot be
+saved, automatic delivery is skipped while the servant remains saved. The
+generated QR card is sent using the approved image-header template, which does
+not require an open 24-hour window. Manual one-off QR image sends also require
+recorded opt-in and an open 24-hour customer-service window. Bulk QR templates
+skip contacts without recorded opt-in and process up to 25
+contacts per request; the batch can be continued from the inbox. Free-form
 replies are rejected after the 24-hour window; choose an approved template and
 enter any required template variables one per line. The bulk QR and birthday
 controls require the Test Mode spreadsheet owner.

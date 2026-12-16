@@ -440,6 +440,7 @@ function doPost(e) {
         attendIfOpen: data.attendIfOpen !== false,
         birthdate: data.birthdate,
         phone: data.phone,
+        whatsappOptIn: data.whatsappOptIn === true,
       });
     else if (action === "generate_student_card")
       result = generateStudentCard_(data.id);
@@ -515,6 +516,13 @@ function saveStudentAndGenerateCard_(name, adminEmail, options = {}) {
       success: false,
       code: "INVALID_PHONE",
       message: "يرجى إدخال رقم هاتف صالح.",
+    };
+  }
+  if (options.whatsappOptIn === true && !phone) {
+    return {
+      success: false,
+      code: "WHATSAPP_PHONE_REQUIRED",
+      message: "أدخل رقم هاتف قبل تسجيل الموافقة على واتساب.",
     };
   }
 
@@ -621,15 +629,43 @@ function saveStudentAndGenerateCard_(name, adminEmail, options = {}) {
     : null;
   const cardUrl = generatedCard ? generatedCard.driveUrl : "";
   let whatsapp = null;
-  if (phone) {
-    if (cardUrl && isWhatsAppConfiguredForQr_()) {
-      whatsapp = sendWhatsAppQrToServant_(reservation.id, "", adminEmail);
-    } else {
-      whatsapp = {
+  if (options.whatsappOptIn === true) {
+    let consent;
+    try {
+      consent = recordWhatsAppConsent_(String(reservation.id), true);
+    } catch (error) {
+      console.error("Could not record WhatsApp consent for the new servant.", error);
+      consent = {
         success: false,
-        code: cardUrl ? "WHATSAPP_NOT_CONFIGURED" : "CARD_GENERATION_FAILED",
+        code: "WHATSAPP_CONSENT_SAVE_FAILED",
+        message: safeBackendErrorMessage_(error, "WhatsApp consent"),
       };
     }
+    if (!consent.success) {
+      whatsapp = consent;
+    } else if (!cardUrl) {
+      whatsapp = {
+        success: false,
+        code: "CARD_GENERATION_FAILED",
+      };
+    } else {
+      try {
+        whatsapp = sendWhatsAppQrTemplateToServant_(reservation.id);
+      } catch (error) {
+        console.error("Could not send the QR template after recording consent.", error);
+        whatsapp = {
+          success: false,
+          code: "WHATSAPP_SEND_FAILED",
+          message: safeBackendErrorMessage_(error, "WhatsApp QR"),
+        };
+      }
+    }
+  } else if (phone) {
+    whatsapp = {
+      success: false,
+      skipped: true,
+      code: "WHATSAPP_OPT_IN_REQUIRED",
+    };
   }
   return {
     ...reservation,

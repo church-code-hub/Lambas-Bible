@@ -116,6 +116,7 @@ async function submitNewStudent() {
   const phone = document.getElementById("newStudentPhone").value.trim();
   const birthdate = document.getElementById("newStudentBirthdate").value;
   const attendIfOpen = document.getElementById("attendNewStudent").checked;
+  const whatsappOptIn = document.getElementById("newStudentWhatsAppOptIn").checked;
   const submitButton = document.getElementById("btnAddStudent");
   if (submitButton.disabled) return;
   if (!name) {
@@ -124,6 +125,11 @@ async function submitNewStudent() {
   }
   if (phone && !/^[+0-9().\-\s]+$/.test(phone)) {
     showToast(translations[currentLang].phoneNumberInvalid, "error");
+    return;
+  }
+  if (whatsappOptIn && !phone) {
+    showToast(translations[currentLang].whatsAppOptInPhoneRequired, "error");
+    document.getElementById("newStudentPhone").focus();
     return;
   }
   if (
@@ -154,6 +160,7 @@ async function submitNewStudent() {
     document.getElementById("newStudentName").value = "";
     document.getElementById("newStudentPhone").value = "";
     document.getElementById("newStudentBirthdate").value = "";
+    document.getElementById("newStudentWhatsAppOptIn").checked = false;
     showToast(translations[currentLang].offlineAddQueued, "info");
   };
   const showAddedResult = (result = null) => {
@@ -194,6 +201,7 @@ async function submitNewStudent() {
     document.getElementById("newStudentName").value = "";
     document.getElementById("newStudentPhone").value = "";
     document.getElementById("newStudentBirthdate").value = "";
+    document.getElementById("newStudentWhatsAppOptIn").checked = false;
   };
   try {
     if (!currentUser || (navigator.onLine && !googleIdToken))
@@ -205,6 +213,7 @@ async function submitNewStudent() {
         phone,
         birthdate,
         attendIfOpen: attendIfOpen,
+        whatsappOptIn,
       });
       showQueuedResult();
       return;
@@ -216,6 +225,7 @@ async function submitNewStudent() {
       phone,
       birthdate,
       attendIfOpen,
+      whatsappOptIn,
       eventId: crypto.randomUUID(),
       timestamp: new Date().toISOString(),
     };
@@ -256,6 +266,14 @@ async function submitNewStudent() {
           }
           if (result.whatsapp?.success) {
             showToast(translations[currentLang].whatsAppQrSent, "success");
+          } else if (
+            result.whatsapp?.skipped &&
+            result.whatsapp.code === "WHATSAPP_OPT_IN_REQUIRED"
+          ) {
+            showToast(
+              translations[currentLang].whatsAppQrConsentRequired,
+              "info",
+            );
           } else if (result.whatsapp) {
             showToast(
               result.whatsapp.message ||

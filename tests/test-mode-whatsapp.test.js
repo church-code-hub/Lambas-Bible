@@ -184,6 +184,33 @@ function createWhatsAppContext(overrides = {}) {
   return { context, calls, properties, sheets, spreadsheet };
 }
 
+function configureStudentAddContext(context, spreadsheet, rosterSheet) {
+  context.getTestSpreadsheet_ = () => spreadsheet;
+  context.ensureRosterSchema_ = () => {};
+  context.getAdminNameByEmail = () => "Test Admin";
+  context.getSettings = () => ({});
+  context.isAttendanceTimeAllowedAt_ = () => false;
+  context.generateAllCardsFromRoster = (id) => ({
+    cards: [{
+      id: String(id),
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
+  context.getRosterManagement_ = () => {
+    const row = rosterSheet.data[1];
+    return {
+      success: true,
+      people: [{
+        id: String(row[0]),
+        name: String(row[1]),
+        phone: String(row[3]),
+        driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+        active: true,
+      }],
+    };
+  };
+}
+
 function makeWebhookEvent(envelope, queryParameters = {}) {
   return {
     parameter: queryParameters,
@@ -293,7 +320,40 @@ test("QR sending uploads the PNG as WhatsApp media and sends its media ID, not a
   assert.equal("link" in message.image, false);
 });
 
-test("individual QR sends do not require consent but need an open 24-hour window", () => {
+test("QR template sends the uploaded media ID in the image header and the name in the body", () => {
+  const { context, calls } = createWhatsAppContext();
+  context.isWhatsAppConsentGranted_ = () => true;
+  const result = context.sendWhatsAppQrTemplateForPerson_({
+    id: "12",
+    active: true,
+    name: "Test Servant",
+    phone: "+201012345678",
+    driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+  }, "+201012345678");
+
+  assert.equal(result.success, true);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /\/123456789\/media$/);
+  assert.match(calls[1].url, /\/123456789\/messages$/);
+  const message = JSON.parse(calls[1].options.payload);
+  assert.equal(message.type, "template");
+  assert.equal(message.template.name, "qr_test");
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(message.template.components)),
+    [
+      {
+        type: "header",
+        parameters: [{ type: "image", image: { id: "media-image-id" } }],
+      },
+      {
+        type: "body",
+        parameters: [{ type: "text", text: "Test" }],
+      },
+    ],
+  );
+});
+
+test("individual QR sends require recorded consent and an open 24-hour window", () => {
   const { context, calls } = createWhatsAppContext();
   context.getRosterManagement_ = () => ({
     success: true,
@@ -306,15 +366,28 @@ test("individual QR sends do not require consent but need an open 24-hour window
     }],
   });
   context.isWhatsAppConsentGranted_ = () => false;
+  let phoneUpdated = false;
+  context.updateRosterPerson_ = () => {
+    phoneUpdated = true;
+    return { success: true };
+  };
 
-  const noWindowWithoutConsent = context.sendWhatsAppQrToServant_("12");
-  assert.equal(noWindowWithoutConsent.success, false);
-  assert.equal(noWindowWithoutConsent.code, "WHATSAPP_TEMPLATE_REQUIRED");
+  const noConsent = context.sendWhatsAppQrToServant_("12", "+14155550123");
+  assert.equal(noConsent.success, false);
+  assert.equal(noConsent.code, "WHATSAPP_OPT_IN_REQUIRED");
+  assert.equal(phoneUpdated, false);
+  assert.equal(calls.length, 0);
+
+  context.isWhatsAppConsentGranted_ = () => true;
+  const noWindow = context.sendWhatsAppQrToServant_("12", "+14155550123");
+  assert.equal(noWindow.success, false);
+  assert.equal(noWindow.code, "WHATSAPP_TEMPLATE_REQUIRED");
+  assert.equal(phoneUpdated, false);
   assert.equal(calls.length, 0);
 
   context.getWhatsAppMessagesSheet_().appendRow([
     new Date(),
-    "201012345678",
+    "14155550123",
     "inbound",
     "text",
     "Please send my card.",
@@ -330,8 +403,9 @@ test("individual QR sends do not require consent but need an open 24-hour window
     "",
     "",
   ]);
-  const sent = context.sendWhatsAppQrToServant_("12");
+  const sent = context.sendWhatsAppQrToServant_("12", "+14155550123");
   assert.equal(sent.success, true);
+  assert.equal(phoneUpdated, true);
   assert.equal(calls.length, 2);
 });
 
@@ -357,7 +431,7 @@ test("bulk QR sends still skip contacts without recorded consent", () => {
   assert.equal(calls.length, 0);
 });
 
-test("bulk QR sends skip opted-in contacts outside the 24-hour window", () => {
+test("bulk QR sends use the approved image template without a 24-hour window", () => {
   const { context, calls, properties } = createWhatsAppContext();
   context.getRosterManagement_ = () => ({
     success: true,
@@ -373,13 +447,17 @@ test("bulk QR sends skip opted-in contacts outside the 24-hour window", () => {
 
   const result = context.sendWhatsAppQrToAll_(0, "qr-window-test");
   assert.equal(result.success, true);
-  assert.equal(result.sent, 0);
+  assert.equal(result.sent, 1);
   assert.equal(result.failed, 0);
-  assert.equal(result.skipped, 1);
-  assert.equal(calls.length, 0);
+  assert.equal(result.skipped, 0);
+  assert.equal(calls.length, 2);
+  const message = JSON.parse(calls[1].options.payload);
+  assert.equal(message.type, "template");
+  assert.equal(message.template.name, "qr_test");
+  assert.equal(message.template.components[0].type, "header");
   assert.equal(
     properties["TEST_WHATSAPP_QR_CAMPAIGN_qr-window-test_12"],
-    undefined,
+    "SENT",
   );
 });
 
@@ -397,28 +475,14 @@ test("bulk QR sends normalize phone numbers and release failed idempotency reser
     people: [person],
   });
   openWindow.context.isWhatsAppConsentGranted_ = () => true;
-  openWindow.context.getWhatsAppMessagesSheet_().appendRow([
-    new Date(),
-    "201012345678",
-    "inbound",
-    "text",
-    "Please send my card.",
-    "wamid.request",
-    "received",
-    "201012345678",
-    "201012345678",
-    "",
-    "",
-    false,
-    new Date(),
-    "",
-    "",
-    "",
-  ]);
   const sent = openWindow.context.sendWhatsAppQrToAll_(0, "qr-normalized-test");
   assert.equal(sent.sent, 1);
   assert.equal(sent.failed, 0);
   assert.equal(openWindow.calls.length, 2);
+  assert.equal(
+    JSON.parse(openWindow.calls[1].options.payload).type,
+    "template",
+  );
   assert.equal(
     openWindow.properties["TEST_WHATSAPP_QR_CAMPAIGN_qr-normalized-test_12"],
     "SENT",
@@ -942,6 +1006,7 @@ test("campaigns require recorded consent, approved templates, automation, and id
     type: "qr_unsent",
     templateName: "qr_test",
     idempotencyKey: "qr-campaign-1",
+    language: "ar",
   };
   context.getRosterSnapshot_ = () => [{
     id: "12",
@@ -959,21 +1024,158 @@ test("campaigns require recorded consent, approved templates, automation, and id
     phone: "+201012345678",
     status: "active",
   }];
+  context.getRosterManagement_ = () => ({
+    success: true,
+    people: [{
+      id: "12",
+      active: true,
+      name: "Test Servant",
+      phone: "+201012345678",
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
   const qrSent = context.runWhatsAppCampaign_(qrBase);
   assert.equal(qrSent.success, true);
   assert.equal(qrSent.sent, 1);
-  const qrPayload = JSON.parse(calls[1].options.payload);
+  const qrPayload = JSON.parse(calls[2].options.payload);
   assert.equal(qrPayload.template.name, "qr_test");
+  assert.equal(qrPayload.template.language.code, "ar");
   assert.deepEqual(
     JSON.parse(JSON.stringify(qrPayload.template.components)),
-    [{
-      type: "body",
-      parameters: [{ type: "text", text: "Test" }],
-    }],
+    [
+      {
+        type: "header",
+        parameters: [{ type: "image", image: { id: "media-image-id" } }],
+      },
+      {
+        type: "body",
+        parameters: [{ type: "text", text: "Test" }],
+      },
+    ],
   );
 
   const schedule = context.installWhatsAppBirthdayTrigger();
   assert.equal(schedule.code, "WHATSAPP_SCHEDULING_DISABLED");
+});
+
+test("adding a servant records explicit opt-in and sends the generated QR by template", () => {
+  const roster = createSheet([
+    ["ID", "Name", "Birthday", "Phone", "Card Link", "Status"],
+  ]);
+  const { context, calls, sheets, spreadsheet } = createWhatsAppContext({
+    sheets: { Roster: roster },
+  });
+  configureStudentAddContext(context, spreadsheet, roster);
+
+  const result = context.saveStudentAndGenerateCard_(
+    "Test Servant",
+    "owner@example.invalid",
+    {
+      phone: "+201012345678",
+      attendIfOpen: false,
+      whatsappOptIn: true,
+    },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.whatsapp.success, true);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(sheets.get("WhatsApp Consent").data)),
+    [
+      ["Person ID", "Opted In"],
+      ["1", true],
+    ],
+  );
+  assert.equal(calls.length, 2);
+  const sent = JSON.parse(calls[1].options.payload);
+  assert.equal(sent.type, "template");
+  assert.equal(sent.template.components[0].type, "header");
+});
+
+test("adding without opt-in saves the servant but skips WhatsApp; opt-in requires a phone", () => {
+  const roster = createSheet([
+    ["ID", "Name", "Birthday", "Phone", "Card Link", "Status"],
+  ]);
+  const { context, calls, sheets, spreadsheet } = createWhatsAppContext({
+    sheets: { Roster: roster },
+  });
+  configureStudentAddContext(context, spreadsheet, roster);
+
+  const added = context.saveStudentAndGenerateCard_(
+    "Test Servant",
+    "owner@example.invalid",
+    {
+      phone: "+201012345678",
+      attendIfOpen: false,
+      whatsappOptIn: false,
+    },
+  );
+  assert.equal(added.success, true);
+  assert.equal(added.whatsapp.skipped, true);
+  assert.equal(added.whatsapp.code, "WHATSAPP_OPT_IN_REQUIRED");
+  assert.equal(calls.length, 0);
+  assert.equal(sheets.has("WhatsApp Consent"), false);
+
+  const missingPhone = context.saveStudentAndGenerateCard_(
+    "Second Servant",
+    "owner@example.invalid",
+    {
+      attendIfOpen: false,
+      whatsappOptIn: true,
+    },
+  );
+  assert.equal(missingPhone.success, false);
+  assert.equal(missingPhone.code, "WHATSAPP_PHONE_REQUIRED");
+  assert.equal(roster.data.length, 2);
+});
+
+test("recording opt-in updates an existing Test Mode consent row", () => {
+  const consent = createSheet([
+    ["Person ID", "Opted In"],
+    ["12", false],
+  ]);
+  const { context, spreadsheet } = createWhatsAppContext({
+    sheets: { "WhatsApp Consent": consent },
+  });
+  context.getTestSpreadsheet_ = () => spreadsheet;
+
+  const result = context.recordWhatsAppConsent_("12", true);
+
+  assert.equal(result.success, true);
+  assert.deepEqual(consent.data, [
+    ["Person ID", "Opted In"],
+    ["12", true],
+  ]);
+});
+
+test("failed consent persistence prevents the automatic QR template send", () => {
+  const roster = createSheet([
+    ["ID", "Name", "Birthday", "Phone", "Card Link", "Status"],
+  ]);
+  const { context, calls, spreadsheet } = createWhatsAppContext({
+    sheets: { Roster: roster },
+  });
+  configureStudentAddContext(context, spreadsheet, roster);
+  context.recordWhatsAppConsent_ = () => ({
+    success: false,
+    code: "SERVER_BUSY",
+  });
+
+  const result = context.saveStudentAndGenerateCard_(
+    "Test Servant",
+    "owner@example.invalid",
+    {
+      phone: "+201012345678",
+      attendIfOpen: false,
+      whatsappOptIn: true,
+    },
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.whatsapp.success, false);
+  assert.equal(result.whatsapp.code, "SERVER_BUSY");
+  assert.equal(calls.length, 0);
+  assert.equal(roster.data.length, 2);
 });
 
 test("birthday automation requires explicit schedule enablement and sends once per opted-in recipient", () => {

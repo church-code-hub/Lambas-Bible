@@ -437,6 +437,7 @@ function syncOfflineEvents_(events, adminEmail) {
           attendIfOpen: event.attendIfOpen === true,
           birthdate: event.birthdate,
           phone: event.phone,
+          whatsappOptIn: event.whatsappOptIn === true,
         });
       } else {
         eventResult = {

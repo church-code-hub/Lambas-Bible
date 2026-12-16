@@ -228,7 +228,11 @@ function showView(viewId, pushHistory = true) {
     const el = document.getElementById(id);
     if (el) {
       const activeViewDisplay =
-        id === "loginView" || id === "testModePasswordView" ? "grid" : "flex";
+        id === "loginView" ||
+        id === "testModePasswordView" ||
+        id === "whatsAppView"
+          ? "grid"
+          : "flex";
       el.style.display = id === viewId ? activeViewDisplay : "none";
     }
   });

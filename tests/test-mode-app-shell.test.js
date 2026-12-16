@@ -31,7 +31,10 @@ test("Test Mode app shell provides responsive authenticated navigation", () => {
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(views, /Boolean\(currentUser\)[\s\S]*?viewId !== "testModePasswordView"/);
-  assert.match(views, /id === "loginView" \|\| id === "testModePasswordView" \? "grid" : "flex"/);
+  assert.match(
+    views,
+    /id === "loginView"\s*\|\|\s*id === "testModePasswordView"\s*\|\|\s*id === "whatsAppView"[\s\S]*?\?\s*"grid"\s*:\s*"flex"/,
+  );
   assert.match(views, /toolbarMenuButton\.hidden = !appNavigationVisible/);
   assert.match(views, /if \(toolbarMenu && !appNavigationVisible\)/);
   assert.match(views, /button\.setAttribute\("aria-current", "page"\)/);

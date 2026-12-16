@@ -21,6 +21,8 @@ function getWhatsAppAutomationStatus_() {
     missingProperties.push("TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES");
   else if (!templatesResult.valid)
     missingProperties.push("TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES (invalid)");
+  else if (!templatesResult.templates.qr_unsent)
+    missingProperties.push("TEST_WHATSAPP_APPROVED_TEMPLATE_NAMES (qr_unsent required)");
   const apiReady = apiPropertiesPresent && apiVersionValid &&
     /^[0-9]{5,32}$/.test(config.phoneNumberId || "");
   const configured = apiReady && templatesResult.valid;
@@ -51,7 +53,8 @@ function getWhatsAppAutomationStatus_() {
       deliveryStatus: Boolean(
         config.phoneNumberId && gatewayReady,
       ),
-      qrMedia: apiReady,
+      qrMedia: apiReady && templatesResult.valid &&
+        Boolean(templatesResult.templates.qr_unsent),
       campaigns: configured && config.automationEnabled === "true",
       scheduling: schedulingEnabled,
       birthdayCampaign: birthdayCampaignReady,
@@ -153,20 +156,6 @@ function runWhatsAppCampaign_(payload) {
     name: intent.templateName,
     language: { code: validWhatsAppLanguage_(payload.language) || "en" },
   };
-  if (intent.type === "qr_unsent") {
-    const firstName = getWhatsAppCampaignFirstName_(intent.personId);
-    if (!firstName) {
-      return {
-        success: false,
-        code: "WHATSAPP_NAME_REQUIRED",
-        message: "The Test Mode contact needs a first name for this template.",
-      };
-    }
-    template.components = [{
-      type: "body",
-      parameters: [{ type: "text", text: firstName }],
-    }];
-  }
   const config = getWhatsAppConfig_();
   if (config.automationEnabled !== "true") {
     return {
@@ -188,10 +177,30 @@ function runWhatsAppCampaign_(payload) {
     };
   }
   try {
-    const result = sendWhatsAppApiMessage_(intent.recipient, {
-      type: "template",
-      template,
-    });
+    let result;
+    if (intent.type === "qr_unsent") {
+      const roster = getRosterManagement_();
+      if (!roster.success) throw new Error(roster.message || "Could not load the Test Mode roster.");
+      const person = roster.people.find((entry) =>
+        String(entry.id) === intent.personId
+      );
+      if (!person) throw new Error("The Test Mode contact was not found.");
+      result = sendWhatsAppQrTemplateForPerson_(
+        person,
+        intent.recipient,
+        payload.language,
+      );
+      if (!result.success) {
+        const error = new Error(result.message || "Could not send the QR template.");
+        error.code = result.code;
+        throw error;
+      }
+    } else {
+      result = sendWhatsAppApiMessage_(intent.recipient, {
+        type: "template",
+        template,
+      });
+    }
     markWhatsAppIdempotencySent_(reservation.key);
     return { success: true, sent: 1, skipped: 0, failures: [], messageId: result.messageId };
   } catch (error) {
@@ -203,7 +212,7 @@ function runWhatsAppCampaign_(payload) {
       failures: [{
         personId: intent.personId,
         phone: intent.recipient,
-        code: "WHATSAPP_SEND_FAILED",
+        code: error && error.code || "WHATSAPP_SEND_FAILED",
         message: safeBackendErrorMessage_(error, "WhatsApp campaign"),
       }],
     };
@@ -316,6 +325,58 @@ function isWhatsAppConsentGranted_(personId) {
     (row[consentColumn] === true ||
       String(row[consentColumn] || "").trim().toLowerCase() === "true")
   );
+}
+
+function recordWhatsAppConsent_(personId, optedIn) {
+  const cleanPersonId = String(personId || "").trim();
+  if (!/^[0-9A-Za-z_-]{1,128}$/.test(cleanPersonId) ||
+      typeof optedIn !== "boolean") {
+    return {
+      success: false,
+      code: "WHATSAPP_CONSENT_INVALID",
+      message: "A valid Test Mode contact and consent value are required.",
+    };
+  }
+  return withScriptLock_(() => {
+    const spreadsheet = getTestSpreadsheet_();
+    let sheet = spreadsheet.getSheetByName("WhatsApp Consent");
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet("WhatsApp Consent");
+      sheet.getRange(1, 1, 1, 2).setValues([["Person ID", "Opted In"]]);
+      sheet.setFrozenRows(1);
+    } else if (sheet.getLastRow() === 0 || sheet.getLastColumn() === 0) {
+      sheet.getRange(1, 1, 1, 2).setValues([["Person ID", "Opted In"]]);
+    }
+
+    const lastRow = sheet.getLastRow();
+    const lastColumn = sheet.getLastColumn();
+    const values = sheet.getRange(1, 1, lastRow, lastColumn).getValues();
+    const headers = values[0].map((value) => String(value || "").trim());
+    const idColumn = headers.indexOf("Person ID");
+    const consentColumn = headers.indexOf("Opted In");
+    if (idColumn < 0 || consentColumn < 0) {
+      return {
+        success: false,
+        code: "WHATSAPP_CONSENT_SCHEMA_INVALID",
+        message: "The Test Mode WhatsApp Consent sheet has invalid headers.",
+      };
+    }
+
+    const existingIndex = values.slice(1).findIndex((row) =>
+      String(row[idColumn] || "").trim() === cleanPersonId
+    );
+    if (existingIndex < 0) {
+      const row = Array(lastColumn).fill("");
+      row[idColumn] = cleanPersonId;
+      row[consentColumn] = optedIn;
+      sheet.appendRow(row);
+    } else {
+      const rowNumber = existingIndex + 2;
+      sheet.getRange(rowNumber, idColumn + 1).setValue(cleanPersonId);
+      sheet.getRange(rowNumber, consentColumn + 1).setValue(optedIn);
+    }
+    return { success: true, personId: cleanPersonId, optedIn };
+  });
 }
 
 function isActiveWhatsAppRecipient_(personId) {
@@ -578,11 +639,105 @@ function sendWhatsAppApiMessage_(recipient, message) {
   }
 }
 
-function isWhatsAppConfiguredForQr_() {
-  const config = getWhatsAppConfig_();
-  return ["accessToken", "phoneNumberId"].every(
-    (key) => String(config[key] || "").trim(),
+function getWhatsAppQrFileId_(person) {
+  const directId = String(person && person.fileId || "").trim();
+  if (directId) return directId;
+  const driveUrl = String(person && person.driveUrl || "");
+  const fileMatch = driveUrl.match(/\/d\/([A-Za-z0-9_-]+)/) ||
+    driveUrl.match(/[?&]id=([A-Za-z0-9_-]+)/);
+  return fileMatch ? fileMatch[1] : "";
+}
+
+function sendWhatsAppQrTemplateForPerson_(person, phone, languageValue) {
+  if (!person || !person.active) {
+    return {
+      success: false,
+      code: "WHATSAPP_RECIPIENT_NOT_FOUND",
+      message: "The active Test Mode contact was not found.",
+    };
+  }
+  const personId = String(person.id || "").trim();
+  if (!isWhatsAppConsentGranted_(personId)) {
+    return {
+      success: false,
+      code: "WHATSAPP_OPT_IN_REQUIRED",
+      message: "Recipient consent is not recorded for this Test Mode contact.",
+    };
+  }
+  const config = requireWhatsAppConfig_([
+    "accessToken",
+    "phoneNumberId",
+  ]);
+  const templates = getApprovedWhatsAppTemplates_();
+  const templateName = templates.valid && templates.templates.qr_unsent;
+  if (!templateName) {
+    return {
+      success: false,
+      code: "WHATSAPP_TEMPLATE_NOT_APPROVED",
+      message: "An approved QR image-header template is required.",
+    };
+  }
+  const recipient = normalizeWhatsAppRecipient_(
+    phone || person.phone,
+    config,
   );
+  const fileId = getWhatsAppQrFileId_(person);
+  if (!fileId) {
+    return {
+      success: false,
+      code: "CARD_GENERATION_FAILED",
+      message: "This Test Mode contact does not have a generated QR card.",
+    };
+  }
+  const firstName = String(person.name || "").trim().split(/\s+/)[0];
+  if (!firstName) {
+    return {
+      success: false,
+      code: "WHATSAPP_NAME_REQUIRED",
+      message: "The Test Mode contact needs a first name for this template.",
+    };
+  }
+  const mediaId = uploadWhatsAppImage_(
+    DriveApp.getFileById(fileId).getBlob(),
+    "servant-qr.png",
+  );
+  return sendWhatsAppApiMessage_(recipient, {
+    type: "template",
+    template: {
+      name: templateName,
+      language: {
+        code: validWhatsAppLanguage_(languageValue) ||
+          validWhatsAppLanguage_(config.templateLanguage) || "en",
+      },
+      components: [
+        {
+          type: "header",
+          parameters: [{
+            type: "image",
+            image: { id: mediaId },
+          }],
+        },
+        {
+          type: "body",
+          parameters: [{ type: "text", text: firstName }],
+        },
+      ],
+    },
+  });
+}
+
+function sendWhatsAppQrTemplateToServant_(id) {
+  const roster = getRosterManagement_();
+  if (!roster.success) return roster;
+  const person = roster.people.find((entry) => String(entry.id) === String(id));
+  if (!person || !person.active) {
+    return {
+      success: false,
+      code: "PERSON_NOT_FOUND",
+      message: "الشخص غير موجود أو غير نشط.",
+    };
+  }
+  return sendWhatsAppQrTemplateForPerson_(person, person.phone);
 }
 
 function sendWhatsAppQrForPerson_(person, phone) {
@@ -616,21 +771,34 @@ function sendWhatsAppQrToServant_(id, phone, adminEmail) {
   if (!targetPhone) {
     return { success: false, code: "PHONE_REQUIRED", message: "أدخل رقم هاتف الشخص." };
   }
+  if (!isWhatsAppConsentGranted_(String(person.id))) {
+    return {
+      success: false,
+      code: "WHATSAPP_OPT_IN_REQUIRED",
+      message: "Recipient consent is not recorded for this Test Mode contact.",
+    };
+  }
   let recipient;
+  let config;
   try {
-    const config = requireWhatsAppConfig_([
+    config = requireWhatsAppConfig_([
       "accessToken",
       "phoneNumberId",
     ]);
     recipient = normalizeWhatsAppRecipient_(targetPhone, config);
+    assertWhatsAppFreeFormWindow_(recipient);
   } catch (error) {
     return {
       success: false,
-      code: "WHATSAPP_SEND_FAILED",
+      code: error && error.code || "WHATSAPP_SEND_FAILED",
       message: safeBackendErrorMessage_(error, "WhatsApp QR"),
     };
   }
-  if (phone && String(phone).trim() !== String(person.phone || "").trim()) {
+  const savedRecipient = normalizeWhatsAppPhone_(
+    person.phone,
+    config.defaultCountryCode,
+  );
+  if (recipient !== savedRecipient) {
     const saved = updateRosterPerson_(person.id, person.name, true, adminEmail, {
       phone: targetPhone,
     });
@@ -638,13 +806,12 @@ function sendWhatsAppQrToServant_(id, phone, adminEmail) {
     person.phone = targetPhone;
   }
   try {
-    const fileMatch = String(person.driveUrl || "").match(/\/d\/([A-Za-z0-9_-]+)/) ||
-      String(person.driveUrl || "").match(/[?&]id=([A-Za-z0-9_-]+)/);
-    if (!fileMatch) {
+    const fileId = getWhatsAppQrFileId_(person);
+    if (!fileId) {
       throw new Error("This servant does not have a generated QR card yet.");
     }
     return sendWhatsAppQrForPerson_(
-      { ...person, fileId: fileMatch[1] },
+      { ...person, fileId },
       recipient,
     );
   } catch (error) {
@@ -686,10 +853,6 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
       summary.skipped++;
       return;
     }
-    if (!getWhatsAppFreeFormWindowStart_(person.phone)) {
-      summary.skipped++;
-      return;
-    }
     let reservationKey = "";
     try {
       const state = reserveWhatsAppIdempotency_(
@@ -700,13 +863,12 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
         return;
       }
       reservationKey = state.key;
-      const fileMatch = person.driveUrl.match(/\/d\/([A-Za-z0-9_-]+)/) ||
-        person.driveUrl.match(/[?&]id=([A-Za-z0-9_-]+)/);
-      if (!fileMatch) throw new Error("QR card file is missing.");
-      sendWhatsAppQrForPerson_(
-        { ...person, fileId: fileMatch[1] },
-        person.phone,
-      );
+      const result = sendWhatsAppQrTemplateForPerson_(person, person.phone);
+      if (!result.success) {
+        const error = new Error(result.message || "Could not send the QR template.");
+        error.code = result.code;
+        throw error;
+      }
       markWhatsAppIdempotencySent_(state.key);
       summary.sent++;
     } catch (error) {
@@ -715,6 +877,7 @@ function sendWhatsAppQrToAll_(offsetValue, idempotencyKeyValue) {
       if (summary.failures.length < 5) {
         summary.failures.push({
           name: person.name,
+          code: error && error.code || "WHATSAPP_SEND_FAILED",
           message: safeBackendErrorMessage_(error, "WhatsApp QR"),
         });
       }
