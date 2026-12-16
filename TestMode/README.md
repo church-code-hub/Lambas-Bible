@@ -20,6 +20,19 @@ entry point, precache the stylesheet and images, and bump the production
 service-worker cache version. The selectors use the existing login and
 dashboard markup, so no page-structure changes are needed.
 
+The Test Mode dashboard overview reads its monthly activity and attendance
+trend from the existing `get_test_analytics_summary` action. Its people count
+uses only the count and sync timestamp from the local Test Mode roster metadata;
+study totals and topic breakdowns remain unavailable until a supported source
+exists. No sample metrics are substituted. The requested Bible Reader is not
+included in this scope.
+
+The WhatsApp inbox uses a full-height two-pane workspace on desktop and keeps
+its conversation-list/thread switch on mobile. Setup and campaign tools remain
+available in disclosures below the inbox. This is a layout-only change:
+Test Mode authorization, recipient-consent checks, approved-template rules,
+customer-service-window checks, and server-side campaign limits are unchanged.
+
 ## Required isolation before provisioning
 
 Create a dedicated Google account or execution identity and a separate GAS

@@ -166,6 +166,9 @@ function showView(viewId, pushHistory = true) {
   document
     .getElementById("mainContainer")
     .classList.toggle("is-dashboard-view", viewId === "dashboardView");
+  document
+    .getElementById("mainContainer")
+    .classList.toggle("is-whatsapp-view", viewId === "whatsAppView");
   if (currentActiveViewId && currentActiveViewId !== viewId)
     resetView(currentActiveViewId);
   if (viewId !== "currentAttendeesView" && currentAttendeesRefreshTimer) {
@@ -387,6 +390,9 @@ function showView(viewId, pushHistory = true) {
     );
   }
   if (viewId === "dashboardView") {
+    if (typeof loadDashboardOverview === "function") {
+      loadDashboardOverview();
+    }
     if (
       typeof isFirstRunTutorialActive !== "function" ||
       !isFirstRunTutorialActive()

@@ -45,14 +45,14 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
 
   assert.match(index, /app-whatsapp\.js\?v=6/);
   assert.match(index, /app-core\.js\?v=84/);
-  assert.match(index, /styles\.css\?v=100/);
+  assert.match(index, /styles\.css\?v=101/);
   assert.match(serviceWorker, /app-whatsapp\.js\?v=6/);
   assert.match(serviceWorker, /app-core\.js\?v=84/);
-  assert.match(serviceWorker, /styles\.css\?v=100/);
+  assert.match(serviceWorker, /styles\.css\?v=101/);
   assert.match(styles, /10-whatsapp\.css\?v=3/);
   assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=3/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v30/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v31/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -127,6 +127,24 @@ test("WhatsApp inbox appears before setup controls and uses a mobile chat layout
   assert.match(styles, /\.whatsapp-conversation-filters \.btn \{\s*width: auto;\s*flex: 0 0 auto;/);
   assert.match(styles, /\.whatsapp-message-media img/);
   assert.match(styles, /\.whatsapp-attach-image-button/);
+});
+
+test("WhatsApp workspace fills the available desktop and mobile viewport", () => {
+  const styles = fs.readFileSync(
+    path.join(frontendRoot, "css", "14-whatsapp-workspace.css"),
+    "utf8",
+  );
+  const serviceWorker = fs.readFileSync(
+    path.join(frontendRoot, "sw.js"),
+    "utf8",
+  );
+
+  assert.match(styles, /#mainContainer\.is-whatsapp-view\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(styles, /#mainContainer\.is-whatsapp-view > #whatsAppView:not\(#dashboardView\):not\(#loginView\)\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/);
+  assert.match(styles, /#whatsAppInboxLayout\.whatsapp-inbox\s*\{[^}]*flex:\s*1 1 0/);
+  assert.match(styles, /@media \(max-width: 760px\)[\s\S]*inset-block-end:\s*calc\(68px/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(serviceWorker, /css\/14-whatsapp-workspace\.css/);
 });
 
 test("WhatsApp inbox exposes the image-send and media-preview actions", () => {
