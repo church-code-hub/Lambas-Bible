@@ -310,6 +310,7 @@ test("QR sending uploads the PNG as WhatsApp media and sends its media ID, not a
     "+201012345678",
   );
   assert.equal(result.success, true);
+  assert.equal(result.status, "accepted");
   assert.equal(calls.length, 2);
   assert.match(calls[0].url, /\/123456789\/media$/);
   assert.equal(calls[0].options.payload.file.id, "test-card-file");
@@ -351,6 +352,8 @@ test("QR template sends the uploaded media ID in the image header and the name i
       },
     ],
   );
+  const outboundMessages = context.getWhatsAppMessages_().messages;
+  assert.equal(outboundMessages[0].status, "accepted");
 });
 
 test("individual QR sends require recorded consent and an open 24-hour window", () => {
@@ -559,9 +562,20 @@ test("template replies require consent and accept valid numbers without an allow
   });
   context.getRosterSnapshot_ = () => [{
     id: "12",
+    name: "Test Servant",
     phone: "+14155550100",
     status: "active",
   }];
+  context.getRosterManagement_ = () => ({
+    success: true,
+    people: [{
+      id: "12",
+      name: "Test Servant",
+      phone: "+14155550100",
+      active: true,
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
 
   const denied = context.sendWhatsAppTemplate_(
     "+14155550100",
@@ -577,10 +591,69 @@ test("template replies require consent and accept valid numbers without an allow
     "+14155550100",
     "birthday_test",
     "en",
-    [],
   );
   assert.equal(sent.success, true);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
+  const birthdayPayload = JSON.parse(calls[1].options.payload);
+  assert.equal(birthdayPayload.template.components[0].type, "header");
+  assert.equal(
+    birthdayPayload.template.components[0].parameters[0].image.id,
+    "media-image-id",
+  );
+  assert.equal(
+    birthdayPayload.template.components[1].parameters[0].text,
+    "Test",
+  );
+});
+
+test("inbox QR template uses the contact name and generated card image automatically", () => {
+  const rosterSheet = createSheet([
+    ["ID", "Phone", "Status"],
+    ["12", "+14155550100", "active"],
+  ]);
+  const consentSheet = createSheet([
+    ["Person ID", "Opted In"],
+    ["12", true],
+  ]);
+  const { context, calls } = createWhatsAppContext({
+    sheets: { Roster: rosterSheet, "WhatsApp Consent": consentSheet },
+  });
+  context.getRosterSnapshot_ = () => [{
+    id: "12",
+    name: "Test Servant",
+    phone: "+14155550100",
+    status: "active",
+  }];
+  context.getRosterManagement_ = () => ({
+    success: true,
+    people: [{
+      id: "12",
+      name: "Test Servant",
+      phone: "+14155550100",
+      active: true,
+      driveUrl: "https://drive.google.com/file/d/test-card-file/view",
+    }],
+  });
+
+  const sent = context.sendWhatsAppTemplate_(
+    "+14155550100",
+    "qr_test",
+    "en",
+    ["Ignored manual value"],
+  );
+
+  assert.equal(sent.success, true, JSON.stringify(sent));
+  assert.equal(calls.length, 2);
+  const qrPayload = JSON.parse(calls[1].options.payload);
+  assert.equal(qrPayload.template.components[0].type, "header");
+  assert.equal(
+    qrPayload.template.components[0].parameters[0].image.id,
+    "media-image-id",
+  );
+  assert.equal(
+    qrPayload.template.components[1].parameters[0].text,
+    "Test",
+  );
 });
 
 test("free-form sends allow the window strictly before 24 hours and reject at the boundary", () => {
@@ -868,7 +941,7 @@ test("outbound delivery status is phone-bound, monotonic, and idempotent on dupl
   const sheet = createSheet([MESSAGE_HEADERS]);
   sheet.appendRow([
     new Date(), "201012345678", "outbound", "text", "Sent", "wamid.outbound",
-    "sent", "201012345678", "201012345678", "", "", false, "", "", "", "",
+    "accepted", "201012345678", "201012345678", "", "", false, "", "", "", "",
   ]);
   const { context, sheets } = createWhatsAppContext({
     sheets: { "WhatsApp Messages": sheet },

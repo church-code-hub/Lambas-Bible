@@ -43,22 +43,22 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
     "utf8",
   );
 
-  assert.match(index, /app-whatsapp\.js\?v=6/);
+  assert.match(index, /app-whatsapp\.js\?v=7/);
   assert.match(index, /app-core\.js\?v=84/);
   assert.match(index, /app-cards-admin\.js\?v=79/);
-  assert.match(index, /app-i18n-ar\.js\?v=4/);
-  assert.match(index, /app-i18n-en\.js\?v=4/);
-  assert.match(index, /styles\.css\?v=103/);
-  assert.match(serviceWorker, /app-whatsapp\.js\?v=6/);
+  assert.match(index, /app-i18n-ar\.js\?v=5/);
+  assert.match(index, /app-i18n-en\.js\?v=5/);
+  assert.match(index, /styles\.css\?v=104/);
+  assert.match(serviceWorker, /app-whatsapp\.js\?v=7/);
   assert.match(serviceWorker, /app-core\.js\?v=84/);
   assert.match(serviceWorker, /app-cards-admin\.js\?v=79/);
-  assert.match(serviceWorker, /app-i18n-ar\.js\?v=4/);
-  assert.match(serviceWorker, /app-i18n-en\.js\?v=4/);
-  assert.match(serviceWorker, /styles\.css\?v=103/);
-  assert.match(styles, /10-whatsapp\.css\?v=3/);
-  assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=3/);
+  assert.match(serviceWorker, /app-i18n-ar\.js\?v=5/);
+  assert.match(serviceWorker, /app-i18n-en\.js\?v=5/);
+  assert.match(serviceWorker, /styles\.css\?v=104/);
+  assert.match(styles, /10-whatsapp\.css\?v=4/);
+  assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=4/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v34/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v35/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -147,7 +147,7 @@ test("WhatsApp inbox selectors and script order match the Test Mode page", () =>
   for (const id of referencedIds)
     assert.ok(ids.has(id), `WhatsApp UI references missing element ${id}`);
   assert.ok(
-    index.indexOf('src="./js/app-whatsapp.js?v=6"') >
+    index.indexOf('src="./js/app-whatsapp.js?v=7"') >
       index.indexOf('src="./js/app-view-settings.js?v=1"'),
     "WhatsApp overrides should load after the existing view functions",
   );
@@ -421,10 +421,16 @@ test("WhatsApp thread switches to the approved-template composer after the reply
     path.join(frontendRoot, "js", "app-whatsapp.js"),
     "utf8",
   );
+  const selectedTypeFunction =
+    source.match(/function whatsAppSelectedTemplateType\(\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const automaticDataFunction =
+    source.match(/function whatsAppTemplateUsesAutomaticData\(type\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
   const renderFunction =
     source.match(/function whatsAppRenderMessages\(\) \{[\s\S]*?\n\}/)?.[0] ||
     "";
-  assert.ok(renderFunction);
+  assert.ok(selectedTypeFunction && automaticDataFunction && renderFunction);
   const classState = {};
   const elements = {
     whatsAppInboxLayout: {
@@ -470,7 +476,11 @@ test("WhatsApp thread switches to the approved-template composer after the reply
     whatsAppUiState: {
       conversations: [conversation],
       messages: [],
-      templates: { qr_unsent: "qr_ready_test" },
+      templates: {
+        qr_unsent: "qr_ready_test",
+        birthday: "birthday_ready_test",
+        checkout_all: "checkout_ready_test",
+      },
       activePhone: conversation.phone,
       isLoading: false,
       sending: false,
@@ -490,7 +500,7 @@ test("WhatsApp thread switches to the approved-template composer after the reply
     },
   });
   vm.runInContext(
-    `${renderFunction}\nwhatsAppRenderMessages();`,
+    `${selectedTypeFunction}\n${automaticDataFunction}\n${renderFunction}\nwhatsAppRenderMessages();`,
     context,
   );
 
@@ -498,9 +508,73 @@ test("WhatsApp thread switches to the approved-template composer after the reply
   assert.equal(elements.whatsAppReplyInput.hidden, true);
   assert.equal(elements.whatsAppSendButton.hidden, true);
   assert.equal(elements.whatsAppTemplateSelect.hidden, false);
-  assert.equal(elements.whatsAppTemplateParameters.hidden, false);
+  assert.equal(elements.whatsAppTemplateParameters.hidden, true);
+  assert.equal(elements.whatsAppTemplateParametersLabel.hidden, true);
+  assert.equal(elements.whatsAppTemplateHelp.hidden, true);
   assert.equal(elements.whatsAppSendTemplateButton.disabled, false);
   assert.equal(elements.whatsAppActiveAvatar.textContent, "MJ");
+
+  elements.whatsAppTemplateSelect.value = "birthday_ready_test";
+  vm.runInContext("whatsAppRenderMessages();", context);
+  assert.equal(elements.whatsAppTemplateParameters.hidden, true);
+
+  elements.whatsAppTemplateSelect.value = "checkout_ready_test";
+  vm.runInContext("whatsAppRenderMessages();", context);
+  assert.equal(elements.whatsAppTemplateParameters.hidden, false);
+});
+
+test("WhatsApp inbox sends automatic QR templates without user-entered parameters", async () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const sendFunction =
+    source.match(/async function whatsAppSendTemplate\(\) \{[\s\S]*?\n\}/)?.[0] ||
+    "";
+  const selectedTypeFunction =
+    source.match(/function whatsAppSelectedTemplateType\(\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const automaticDataFunction =
+    source.match(/function whatsAppTemplateUsesAutomaticData\(type\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(sendFunction && selectedTypeFunction && automaticDataFunction);
+
+  const elements = {
+    whatsAppTemplateSelect: { value: "qr_ready_test" },
+    whatsAppTemplateParameters: { value: "A stale manual value" },
+  };
+  let request;
+  const context = vm.createContext({
+    whatsAppUiState: {
+      activePhone: "+20123456789",
+      templates: { qr_unsent: "qr_ready_test" },
+      sending: false,
+      generation: 1,
+      connectionStatus: { templateLanguage: "en" },
+    },
+    whatsAppElement: (id) => elements[id],
+    whatsAppRenderMessages() {},
+    whatsAppSetLiveStatus() {},
+    whatsAppText: (key) => key,
+    apiCall: async (action, data) => {
+      assert.equal(action, "send_whatsapp_template");
+      request = data;
+      return { success: true };
+    },
+    whatsAppRefreshAfterSend: async () => {},
+  });
+  vm.runInContext(
+    `${selectedTypeFunction}\n${automaticDataFunction}\n${sendFunction}`,
+    context,
+  );
+  await context.whatsAppSendTemplate();
+
+  const payload = JSON.parse(JSON.stringify(request));
+  assert.deepEqual(payload, {
+    phone: "+20123456789",
+    templateName: "qr_ready_test",
+    language: "en",
+  });
 });
 
 test("WhatsApp inbox remains list-first on mobile but auto-selects on desktop", async () => {
@@ -530,7 +604,6 @@ test("WhatsApp inbox remains list-first on mobile but auto-selects on desktop", 
       whatsAppRenderConversations() {},
       whatsAppRenderMessages() {},
       rerenderWhatsAppView() {},
-      whatsAppSetRefreshing() {},
       whatsAppIsMobileLayout: () => isMobile,
       currentActiveViewId: "whatsAppView",
       whatsAppText: (key) => key,
@@ -586,46 +659,20 @@ test("WhatsApp mobile back clears the thread and restores list focus", () => {
   assert.deepEqual(focused, ["conversation"]);
 });
 
-test("WhatsApp refresh marks visible progress and restores its label", () => {
+test("WhatsApp inbox refreshes in the background without a spinning refresh button", () => {
   const source = fs.readFileSync(
     path.join(frontendRoot, "js", "app-whatsapp.js"),
     "utf8",
   );
-  const refreshFunction =
-    source.match(/function whatsAppSetRefreshing\(isRefreshing\) \{[\s\S]*?\n\}/)
-      ?.[0] || "";
-  assert.ok(refreshFunction, "WhatsApp refresh state helper should exist");
-
-  const classes = new Set();
-  const attributes = {};
-  const label = { textContent: "" };
-  const button = {
-    classList: {
-      toggle(name, active) {
-        if (active) classes.add(name);
-        else classes.delete(name);
-      },
-    },
-    setAttribute(name, value) {
-      attributes[name] = value;
-    },
-    querySelector: () => label,
-  };
-  const context = vm.createContext({
-    whatsAppElement: () => button,
-    whatsAppText: (key) => key,
-  });
-  vm.runInContext(
-    `${refreshFunction}\nwhatsAppSetRefreshing(true);`,
-    context,
+  const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
+  assert.doesNotMatch(index, /refreshWhatsAppMessagesButton/);
+  assert.doesNotMatch(source, /refreshWhatsAppMessagesButton|whatsAppSetRefreshing/);
+  assert.match(
+    source,
+    /whatsAppUiState\.pollTimer = window\.setInterval\([\s\S]*?\}, 30000\);/,
   );
-  assert.ok(classes.has("is-refreshing"));
-  assert.equal(attributes["aria-busy"], "true");
-  assert.equal(label.textContent, "whatsAppRefreshingMessages");
-  vm.runInContext("whatsAppSetRefreshing(false);", context);
-  assert.equal(classes.has("is-refreshing"), false);
-  assert.equal(attributes["aria-busy"], "false");
-  assert.equal(label.textContent, "refreshWhatsAppMessages");
+  assert.match(source, /document\.addEventListener\("visibilitychange"/);
+  assert.match(source, /window\.addEventListener\("online"/);
 });
 
 test("removing the selected mobile conversation returns focus to search", async () => {
@@ -651,7 +698,6 @@ test("removing the selected mobile conversation returns focus to search", async 
     whatsAppRenderConversations() {},
     whatsAppRenderMessages() {},
     rerenderWhatsAppView() {},
-    whatsAppSetRefreshing() {},
     whatsAppIsMobileLayout: () => true,
     currentActiveViewId: "whatsAppView",
     whatsAppText: (key) => key,

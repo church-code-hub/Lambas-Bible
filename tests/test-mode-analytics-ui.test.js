@@ -24,7 +24,7 @@ test("analytics report is linked into the Test Mode shell without response cachi
   assert.ok(html.indexOf('src="./js/app-reports.js?v=1"') >
     html.indexOf('src="./js/app-view-settings.js?v=1"'));
   assert.match(styles, /11-reports\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v34/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v35/);
   assert.ok(serviceWorker.includes('"./css/11-reports.css"'));
   assert.ok(serviceWorker.includes('"./js/app-reports.js?v=1"'));
   assert.match(core, /action\.startsWith\("get_test_analytics_"\)\) return false/);

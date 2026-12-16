@@ -46,13 +46,6 @@
   font-size: 11px;
 }
 
-#whatsAppView .whatsapp-refresh-button {
-  width: auto;
-  min-width: 132px;
-  min-height: 42px;
-  flex: 0 0 auto;
-}
-
 #whatsAppView > .whatsapp-error {
   grid-column: 1;
   grid-row: 2;
@@ -351,12 +344,6 @@
   #whatsAppView .whatsapp-page-header p {
     max-width: 45vw;
     font-size: 10px;
-  }
-
-  #whatsAppView .whatsapp-refresh-button {
-    min-height: 40px;
-    padding-inline: 10px;
-    font-size: 11px;
   }
 
   #whatsAppInboxLayout.whatsapp-inbox {

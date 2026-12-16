@@ -31,7 +31,7 @@ test("Test Mode visual assets are integrated and included in the offline shell",
   assert.match(visualStyles, /login-background-desktop\.webp/);
   assert.match(visualStyles, /login-background-mobile\.webp/);
   assert.match(visualStyles, /dashboard-welcome-strip\.webp/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v34/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v35/);
   assert.match(
     visualStyles,
     /@media \(max-width: 760px\)[\s\S]*login-background-mobile\.webp/,

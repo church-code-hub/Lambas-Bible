@@ -165,7 +165,7 @@ test("dashboard overview markup, script order, translations, and offline shell s
   assert.ok(html.indexOf('src="./js/app-dashboard-overview.js?v=1"') >
     html.indexOf('src="./js/app-dashboard.js?v=3"'));
   assert.match(styles, /13-dashboard-overview\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v34/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v35/);
   assert.ok(serviceWorker.includes('"./js/app-dashboard-overview.js?v=1"'));
   assert.ok(serviceWorker.includes('"./css/13-dashboard-overview.css"'));
 });

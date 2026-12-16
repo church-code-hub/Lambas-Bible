@@ -616,13 +616,18 @@ function sendWhatsAppApiMessage_(recipient, message) {
         normalizedRecipient,
         message,
         messageId,
-        "sent",
+        "accepted",
         "",
       );
     } catch (error) {
-      console.error("WhatsApp send succeeded but its inbox record failed.", error);
+      console.error("WhatsApp accepted the send but its inbox record failed.", error);
     }
-    return { success: true, recipient: normalizedRecipient, messageId };
+    return {
+      success: true,
+      recipient: normalizedRecipient,
+      messageId,
+      status: "accepted",
+    };
   } catch (error) {
     try {
       recordWhatsAppOutboundMessage_(
@@ -648,7 +653,41 @@ function getWhatsAppQrFileId_(person) {
   return fileMatch ? fileMatch[1] : "";
 }
 
-function sendWhatsAppQrTemplateForPerson_(person, phone, languageValue) {
+function sendWhatsAppImageHeaderTemplate_(
+  recipient,
+  templateName,
+  languageCode,
+  mediaId,
+  bodyText,
+) {
+  return sendWhatsAppApiMessage_(recipient, {
+    type: "template",
+    template: {
+      name: templateName,
+      language: { code: languageCode },
+      components: [
+        {
+          type: "header",
+          parameters: [{
+            type: "image",
+            image: { id: mediaId },
+          }],
+        },
+        {
+          type: "body",
+          parameters: [{ type: "text", text: bodyText }],
+        },
+      ],
+    },
+  });
+}
+
+function sendWhatsAppQrTemplateForPerson_(
+  person,
+  phone,
+  languageValue,
+  bodyTextValue,
+) {
   if (!person || !person.active) {
     return {
       success: false,
@@ -697,33 +736,21 @@ function sendWhatsAppQrTemplateForPerson_(person, phone, languageValue) {
       message: "The Test Mode contact needs a first name for this template.",
     };
   }
+  const bodyText = typeof bodyTextValue === "string" && bodyTextValue.trim()
+    ? bodyTextValue.trim()
+    : firstName;
   const mediaId = uploadWhatsAppImage_(
     DriveApp.getFileById(fileId).getBlob(),
     "servant-qr.png",
   );
-  return sendWhatsAppApiMessage_(recipient, {
-    type: "template",
-    template: {
-      name: templateName,
-      language: {
-        code: validWhatsAppLanguage_(languageValue) ||
-          validWhatsAppLanguage_(config.templateLanguage) || "en",
-      },
-      components: [
-        {
-          type: "header",
-          parameters: [{
-            type: "image",
-            image: { id: mediaId },
-          }],
-        },
-        {
-          type: "body",
-          parameters: [{ type: "text", text: firstName }],
-        },
-      ],
-    },
-  });
+  return sendWhatsAppImageHeaderTemplate_(
+    recipient,
+    templateName,
+    validWhatsAppLanguage_(languageValue) ||
+      validWhatsAppLanguage_(config.templateLanguage) || "en",
+    mediaId,
+    bodyText,
+  );
 }
 
 function sendWhatsAppQrTemplateToServant_(id) {
@@ -920,9 +947,12 @@ function sendWhatsAppText_(phone, message) {
 function sendWhatsAppTemplate_(phone, templateName, language, parameters) {
   const name = typeof templateName === "string" ? templateName.trim() : "";
   const templates = getApprovedWhatsAppTemplates_();
-  if (!templates.valid || !Object.keys(templates.templates).some((type) =>
-    templates.templates[type] === name
-  )) {
+  const templateType = templates.valid
+    ? Object.keys(templates.templates).find((type) =>
+      templates.templates[type] === name
+    )
+    : "";
+  if (!templateType) {
     return {
       success: false,
       code: "WHATSAPP_TEMPLATE_NOT_APPROVED",
@@ -936,27 +966,82 @@ function sendWhatsAppTemplate_(phone, templateName, language, parameters) {
       message: "Recipient consent is not recorded for this test contact.",
     };
   }
+  const values = parameters === undefined ? [] : parameters;
+  if (!Array.isArray(values) || values.length > 10 ||
+      values.some((value) => typeof value !== "string" || value.length > 1024)) {
+    return {
+      success: false,
+      code: "INVALID_TEMPLATE_PARAMETERS",
+      message: "Template parameters must be up to 10 text values of 1,024 characters or less.",
+    };
+  }
   const languageCode =
     validWhatsAppLanguage_(language) ||
     validWhatsAppLanguage_(getWhatsAppConfig_().templateLanguage) ||
     "en";
-  let components = [];
-  if (parameters !== undefined) {
-    if (!Array.isArray(parameters) || parameters.length > 10 ||
-        parameters.some((value) => typeof value !== "string" || value.length > 1024)) {
+  if (templateType === "qr_unsent") {
+    const recipient = getWhatsAppActivePersonByPhone_(phone);
+    if (!recipient.success) return recipient;
+    try {
+      return sendWhatsAppQrTemplateForPerson_(
+        recipient.person,
+        recipient.phone,
+        languageCode,
+      );
+    } catch (error) {
       return {
         success: false,
-        code: "INVALID_TEMPLATE_PARAMETERS",
-        message: "Template parameters must be up to 10 text values of 1,024 characters or less.",
+        code: error && error.code || "WHATSAPP_SEND_FAILED",
+        message: safeBackendErrorMessage_(error, "WhatsApp QR template"),
       };
     }
-    if (parameters.length) {
-      components = [{
-        type: "body",
-        parameters: parameters.map((text) => ({ type: "text", text })),
-      }];
+  }
+  if (templateType === "birthday") {
+    const recipient = getWhatsAppActivePersonByPhone_(phone);
+    if (!recipient.success) return recipient;
+    const firstName = getWhatsAppFirstName_(recipient.person.name);
+    if (!firstName) {
+      return {
+        success: false,
+        code: "WHATSAPP_RECIPIENT_NAME_REQUIRED",
+        message: "The Test Mode contact needs a name before sending this template.",
+      };
+    }
+    const config = getWhatsAppConfig_();
+    if (!config.birthdayImageId) {
+      return {
+        success: false,
+        code: "WHATSAPP_NOT_CONFIGURED",
+        message: "The Test Mode birthday image is not configured.",
+      };
+    }
+    try {
+      const mediaId = uploadWhatsAppImage_(
+        DriveApp.getFileById(config.birthdayImageId).getBlob(),
+        "birthday-cake.png",
+      );
+      return sendWhatsAppImageHeaderTemplate_(
+        recipient.phone,
+        name,
+        validWhatsAppLanguage_(language) ||
+          validWhatsAppLanguage_(config.birthdayLanguage) || "en",
+        mediaId,
+        firstName,
+      );
+    } catch (error) {
+      return {
+        success: false,
+        code: error && error.code || "WHATSAPP_SEND_FAILED",
+        message: safeBackendErrorMessage_(error, "WhatsApp birthday template"),
+      };
     }
   }
+  const components = values.length
+    ? [{
+      type: "body",
+      parameters: values.map((text) => ({ type: "text", text })),
+    }]
+    : [];
   try {
     return sendWhatsAppApiMessage_(phone, {
       type: "template",
@@ -969,6 +1054,36 @@ function sendWhatsAppTemplate_(phone, templateName, language, parameters) {
       message: safeBackendErrorMessage_(error, "WhatsApp template"),
     };
   }
+}
+
+function getWhatsAppActivePersonByPhone_(phone) {
+  const config = getWhatsAppConfig_();
+  const recipientPhone = normalizeWhatsAppPhone_(
+    phone,
+    config.defaultCountryCode,
+  );
+  if (!recipientPhone) {
+    return {
+      success: false,
+      code: "INVALID_PHONE",
+      message: "Enter a valid phone number.",
+    };
+  }
+  const roster = getRosterManagement_();
+  if (!roster.success) return roster;
+  const person = roster.people.find((entry) =>
+    entry.active &&
+    normalizeWhatsAppPhone_(entry.phone, config.defaultCountryCode) ===
+      recipientPhone
+  );
+  if (!person) {
+    return {
+      success: false,
+      code: "WHATSAPP_RECIPIENT_NOT_FOUND",
+      message: "The phone number does not belong to an active Test Mode contact.",
+    };
+  }
+  return { success: true, person, phone: recipientPhone };
 }
 
 function isWhatsAppConsentGrantedForPhone_(phone) {

@@ -385,10 +385,6 @@
   outline-offset: 3px;
 }
 
-.whatsapp-refresh-button.is-refreshing i {
-  animation: whatsapp-loading-spin 0.8s linear infinite;
-}
-
 .whatsapp-message-bubble {
   display: grid;
   align-self: flex-start;
@@ -761,7 +757,4 @@ body[data-theme="light"] .whatsapp-message-bubble.is-outbound .whatsapp-message-
     animation: none;
   }
 
-  .whatsapp-refresh-button.is-refreshing i {
-    animation: none;
-  }
 }

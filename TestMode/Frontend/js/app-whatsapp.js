@@ -72,20 +72,6 @@ function whatsAppSetConversationError(message) {
   error.hidden = !message;
 }
 
-function whatsAppSetRefreshing(isRefreshing) {
-  const button = whatsAppElement("refreshWhatsAppMessagesButton");
-  if (!button) return;
-  button.classList.toggle("is-refreshing", isRefreshing);
-  button.setAttribute("aria-busy", String(isRefreshing));
-  const label = button.querySelector("[data-whatsapp-refresh-label]");
-  if (label)
-    label.textContent = whatsAppText(
-      isRefreshing
-        ? "whatsAppRefreshingMessages"
-        : "refreshWhatsAppMessages",
-    );
-}
-
 function whatsAppActionError(result, fallbackKey) {
   if (result?.code === "OWNER_REQUIRED")
     return whatsAppText("whatsAppCampaignOwnerOnly");
@@ -269,6 +255,25 @@ function whatsAppRenderTemplateOptions() {
   if (Object.values(templates).includes(selected)) select.value = selected;
 }
 
+function whatsAppSelectedTemplateType() {
+  const templateName = whatsAppElement("whatsAppTemplateSelect")?.value || "";
+  return Object.keys(whatsAppUiState.templates).find(
+    (type) => whatsAppUiState.templates[type] === templateName,
+  ) || "";
+}
+
+function whatsAppTemplateUsesAutomaticData(type) {
+  return type === "qr_unsent" || type === "birthday";
+}
+
+function whatsAppHandleTemplateSelectionChange() {
+  if (whatsAppTemplateUsesAutomaticData(whatsAppSelectedTemplateType())) {
+    const parameters = whatsAppElement("whatsAppTemplateParameters");
+    if (parameters) parameters.value = "";
+  }
+  whatsAppRenderMessages();
+}
+
 function whatsAppRenderConversations() {
   const container = whatsAppElement("whatsAppConversations");
   if (!container) return;
@@ -395,6 +400,9 @@ function whatsAppRenderMessages() {
   const hasConversation = Boolean(conversation);
   const hasTemplates = Object.keys(whatsAppUiState.templates).length > 0;
   const templateVisible = hasConversation && !windowOpen && hasTemplates;
+  const templateParametersVisible =
+    templateVisible &&
+    !whatsAppTemplateUsesAutomaticData(whatsAppSelectedTemplateType());
 
   inbox?.classList.toggle("has-active-conversation", hasConversation);
   if (activeContact) {
@@ -437,11 +445,13 @@ function whatsAppRenderMessages() {
       !templateVisible || !templateSelect?.value || whatsAppUiState.sending;
   }
   if (templateParameters) {
-    templateParameters.hidden = !templateVisible;
-    templateParameters.disabled = !templateVisible || whatsAppUiState.sending;
+    templateParameters.hidden = !templateParametersVisible;
+    templateParameters.disabled =
+      !templateParametersVisible || whatsAppUiState.sending;
   }
-  if (templateParametersLabel) templateParametersLabel.hidden = !templateVisible;
-  if (templateHelp) templateHelp.hidden = !templateVisible;
+  if (templateParametersLabel)
+    templateParametersLabel.hidden = !templateParametersVisible;
+  if (templateHelp) templateHelp.hidden = !templateParametersVisible;
 
   if (!container) return;
   container.setAttribute(
@@ -668,7 +678,6 @@ async function loadWhatsAppMessages() {
   if (whatsAppUiState.loading) return whatsAppUiState.loading;
   const generation = whatsAppUiState.generation;
   whatsAppSetConversationError("");
-  whatsAppSetRefreshing(true);
   whatsAppUiState.isLoading = true;
   whatsAppRenderConversations();
   whatsAppRenderMessages();
@@ -719,7 +728,6 @@ async function loadWhatsAppMessages() {
       if (generation === whatsAppUiState.generation) {
         whatsAppUiState.loading = null;
         whatsAppUiState.isLoading = false;
-        whatsAppSetRefreshing(false);
         rerenderWhatsAppView();
       }
     }
@@ -924,8 +932,12 @@ async function whatsAppSendImage() {
 async function whatsAppSendTemplate() {
   const phone = whatsAppUiState.activePhone;
   const templateName = whatsAppElement("whatsAppTemplateSelect")?.value || "";
-  const parameters = whatsAppElement("whatsAppTemplateParameters")
-    ?.value.trim();
+  const automaticData = whatsAppTemplateUsesAutomaticData(
+    whatsAppSelectedTemplateType(),
+  );
+  const parameters = automaticData
+    ? ""
+    : whatsAppElement("whatsAppTemplateParameters")?.value.trim();
   if (!phone || !templateName || whatsAppUiState.sending) return;
   const values = parameters
     ? parameters.split(/\r?\n/).map((value) => value.trim())
@@ -941,12 +953,13 @@ async function whatsAppSendTemplate() {
   whatsAppRenderMessages();
   whatsAppSetLiveStatus("whatsAppMessageSending");
   try {
-    const result = await apiCall("send_whatsapp_template", {
+    const request = {
       phone,
       templateName,
       language: whatsAppUiState.connectionStatus?.templateLanguage || "en",
-      parameters: values,
-    });
+    };
+    if (!automaticData) request.parameters = values;
+    const result = await apiCall("send_whatsapp_template", request);
     if (!result?.success)
       throw new Error(
         result?.message || whatsAppText("whatsAppMessageSendFailed"),
@@ -1066,17 +1079,6 @@ async function whatsAppRunBirthdayCampaign() {
 function whatsAppBindUi() {
   if (!whatsAppUiState.listenersBound) {
     whatsAppUiState.listenersBound = true;
-    whatsAppElement("refreshWhatsAppMessagesButton")?.addEventListener(
-      "click",
-      () => {
-        Promise.all([
-          loadWhatsAppMessages(),
-          loadWhatsAppAutomationStatus(),
-        ]).catch((error) =>
-          console.error("Could not refresh the WhatsApp inbox.", error),
-        );
-      },
-    );
     whatsAppElement("whatsAppSearch")?.addEventListener("input", (event) => {
       whatsAppUiState.search = event.target.value || "";
       whatsAppRenderConversations();
@@ -1117,7 +1119,7 @@ function whatsAppBindUi() {
     );
     whatsAppElement("whatsAppTemplateSelect")?.addEventListener(
       "change",
-      whatsAppRenderMessages,
+      whatsAppHandleTemplateSelectionChange,
     );
     whatsAppElement("whatsAppSendTemplateButton")?.addEventListener(
       "click",
@@ -1202,7 +1204,6 @@ function clearWhatsAppPrivateState() {
   whatsAppUiState.filter = "all";
   whatsAppUiState.loading = null;
   whatsAppUiState.isLoading = false;
-  whatsAppSetRefreshing(false);
   whatsAppUiState.sending = false;
   whatsAppUiState.campaignRunning = false;
   whatsAppUiState.qrOffset = 0;
