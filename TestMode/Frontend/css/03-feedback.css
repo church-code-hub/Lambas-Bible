@@ -63,7 +63,7 @@
   inset-block-start: 64px;
   inset-inline: 0;
   padding: 9px 16px;
-  background: #8a2c20;
+  background: color-mix(in srgb, var(--status-danger) 82%, #17202a);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -77,25 +77,25 @@
   background: color-mix(
     in srgb,
     var(--glass-surface) 78%,
-    rgba(239, 68, 68, 0.36)
+    var(--status-danger) 22%
   );
-  border-color: rgba(239, 68, 68, 0.48);
+  border-color: color-mix(in srgb, var(--status-danger) 52%, transparent);
 }
 .toast.success {
   background: color-mix(
     in srgb,
     var(--glass-surface) 78%,
-    rgba(22, 163, 74, 0.36)
+    var(--status-success) 22%
   );
-  border-color: rgba(22, 163, 74, 0.48);
+  border-color: color-mix(in srgb, var(--status-success) 52%, transparent);
 }
 .toast.info {
   background: color-mix(
     in srgb,
     var(--glass-surface) 78%,
-    rgba(37, 99, 235, 0.36)
+    var(--status-info) 22%
   );
-  border-color: rgba(37, 99, 235, 0.48);
+  border-color: color-mix(in srgb, var(--status-info) 52%, transparent);
 }
 
 .notification-controls {

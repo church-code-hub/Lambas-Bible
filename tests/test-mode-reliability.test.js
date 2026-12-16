@@ -3,12 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { readViewSource } = require("./helpers/test-mode-frontend-sources");
 
 const frontend = path.join(__dirname, "..", "TestMode", "Frontend");
-const views = fs.readFileSync(
-  path.join(frontend, "js", "app-views.js"),
-  "utf8",
-);
+const views = readViewSource();
 const core = fs.readFileSync(
   path.join(frontend, "js", "app-core.js"),
   "utf8",

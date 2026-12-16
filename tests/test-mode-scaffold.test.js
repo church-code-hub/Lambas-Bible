@@ -3,15 +3,39 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const {
+  i18nScripts,
+  readViewSource,
+  viewScripts,
+} = require("./helpers/test-mode-frontend-sources");
+const {
+  backendModules,
+  readTestModeBackendSource,
+} = require("./helpers/test-mode-backend-source");
 
 const root = path.join(__dirname, "..");
 const testModeRoot = path.join(root, "TestMode");
-const backendPath = path.join(testModeRoot, "Backend", "Code.js");
-const backendSource = fs.readFileSync(backendPath, "utf8");
+const backendSource = readTestModeBackendSource();
 const productionEntrySource = fs.readFileSync(
   path.join(root, "Frontend", "js", "test-mode-entry.js"),
   "utf8",
 );
+
+test("Test Mode backend modules stay available and assemble with the protected core", () => {
+  const backendRoot = path.join(testModeRoot, "Backend");
+  assert.ok(backendModules.length > 0);
+  for (const file of backendModules) {
+    assert.match(file, /\.gs$/);
+    assert.ok(fs.existsSync(path.join(backendRoot, file)), `${file} should exist`);
+  }
+  const core = fs.readFileSync(path.join(backendRoot, "Code.js"), "utf8");
+  assert.match(core, /function encryptId\(id\)/);
+  assert.match(core, /function decryptId\(token\)/);
+  assert.match(core, /function generateStudentCard_\(studentId\)/);
+  assert.match(core, /function generateAllCardsFromRoster\(/);
+  assert.match(backendSource, /function doGet\(e\)/);
+  assert.match(backendSource, /function doPost\(e\)/);
+});
 
 function createFrontendTestContext(storageValues = new Map(), overrides = {}) {
   const timers = new Map();
@@ -959,7 +983,7 @@ test("test clone is visibly marked, has same-origin return, and no entry action"
   assert.match(auth, /const clearStores = \["roster", "apiCache"\]/);
   assert.match(state, /LAMBAS_TEST_STORAGE_READY/);
   assert.match(appOffline, /lambas-test-mode-attendance-offline-v1/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v25/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v30/);
   assert.ok(serviceWorker.includes('"./css/11-reports.css"'));
   assert.ok(serviceWorker.includes('"./js/app-reports.js?v=1"'));
   assert.doesNotMatch(serviceWorker, /lambas-attendance-offline/);
@@ -976,7 +1000,11 @@ test("test clone is visibly marked, has same-origin return, and no entry action"
 test("dashboard migrates legacy layout and discards drafts on account changes and logout", async () => {
   const storageValues = new Map([["app_dashboard_layout", "three"]]);
   const { context } = createFrontendTestContext(storageValues);
-  loadFrontendScripts(context, ["app-state.js", "app-i18n.js", "app-views.js"]);
+  loadFrontendScripts(context, [
+    "app-state.js",
+    ...i18nScripts,
+    ...viewScripts,
+  ]);
   context.applyDashboardPreferences = () => {};
   context.currentUser = { email: "First@example.com" };
 
@@ -1168,7 +1196,41 @@ test("Test Mode Theme Studio offers palettes, styles, system mode and isolated p
   assert.match(foundation, /data-palette="emerald"\]\[data-theme="light"/);
   assert.match(foundation, /data-palette="pearl"\]\[data-theme="dark"/);
   assert.match(foundation, /data-palette="royal"\]\[data-theme="light"/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v25/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v30/);
+});
+
+test("Test Mode feature scripts stay ordered and precached", () => {
+  const html = fs.readFileSync(
+    path.join(testModeRoot, "Frontend", "index.html"),
+    "utf8",
+  );
+  const serviceWorker = fs.readFileSync(
+    path.join(testModeRoot, "Frontend", "sw.js"),
+    "utf8",
+  );
+  const loadedScripts = Array.from(
+    html.matchAll(/<script\b[^>]*src="\.\/js\/([^"]+\.js)(?:\?[^"]*)?"[^>]*><\/script>/g),
+    (match) => match[1],
+  );
+  const viewPositions = viewScripts.map((script) => loadedScripts.indexOf(script));
+  const i18nPositions = i18nScripts.map((script) => loadedScripts.indexOf(script));
+  const corePosition = loadedScripts.indexOf("app-core.js");
+
+  assert.ok(viewPositions.every((position) => position >= 0));
+  assert.deepEqual(viewPositions, viewPositions.slice().sort((left, right) => left - right));
+  assert.ok(i18nPositions.every((position) => position >= 0));
+  assert.deepEqual(i18nPositions, i18nPositions.slice().sort((left, right) => left - right));
+  assert.ok(i18nPositions[i18nPositions.length - 1] < corePosition);
+  for (const script of [...i18nScripts, ...viewScripts]) {
+    assert.ok(
+      serviceWorker.includes(`"./js/${script}?v=`),
+      `${script} should be included in the offline shell`,
+    );
+    assert.ok(
+      fs.existsSync(path.join(testModeRoot, "Frontend", "js", script)),
+      `${script} should exist`,
+    );
+  }
 });
 
 test("Test Mode dashboard has one edit mode with drag and border resize", () => {
@@ -1176,10 +1238,7 @@ test("Test Mode dashboard has one edit mode with drag and border resize", () => 
     path.join(testModeRoot, "Frontend", "index.html"),
     "utf8",
   );
-  const views = fs.readFileSync(
-    path.join(testModeRoot, "Frontend", "js", "app-views.js"),
-    "utf8",
-  );
+  const views = readViewSource();
   const styles = fs.readFileSync(
     path.join(testModeRoot, "Frontend", "css", "09-sync-progress.css"),
     "utf8",
@@ -1196,11 +1255,8 @@ test("Test Mode dashboard has one edit mode with drag and border resize", () => 
   assert.match(styles, /dashboard-resize-corner/);
 });
 
-test("legacy dashboard visibility preferences cannot hide shortcuts", () => {
-  const views = fs.readFileSync(
-    path.join(testModeRoot, "Frontend", "js", "app-views.js"),
-    "utf8",
-  );
+test("dashboard visibility preferences validate hidden shortcuts and include WhatsApp", () => {
+  const views = readViewSource();
   const start = views.indexOf("const DASHBOARD_TILE_IDS = [");
   const end = views.indexOf("\nfunction loadDashboardPreferencesForAccount", start);
   assert.notEqual(start, -1);
@@ -1210,10 +1266,10 @@ test("legacy dashboard visibility preferences cannot hide shortcuts", () => {
 
   const preferences = context.normalizeDashboardPreferences({
     order: ["tutorialSearchAction"],
-    hidden: ["tutorialScanAction", "tutorialAddAction"],
+    hidden: ["tutorialScanAction", "unknownShortcut", "tutorialScanAction"],
   });
 
-  assert.equal(preferences.hidden.length, 0);
+  assert.deepEqual(Array.from(preferences.hidden), ["tutorialScanAction"]);
   assert.deepEqual(
     Array.from(preferences.order),
     [
@@ -1225,6 +1281,7 @@ test("legacy dashboard visibility preferences cannot hide shortcuts", () => {
       "birthdaysAction",
       "individualSearchAction",
       "tutorialShareAction",
+      "whatsAppInboxAction",
       "tutorialReportsAction",
       "analyticsDashboardAction",
       "tutorialFollowupAction",
@@ -1232,6 +1289,50 @@ test("legacy dashboard visibility preferences cannot hide shortcuts", () => {
       "tutorialScheduleAction",
     ],
   );
+  assert.match(views, /function toggleDashboardShortcutVisibility\(id\)/);
+  assert.match(views, /tile\.hidden = preferences\.hidden\.includes\(tile\.id\)/);
+  assert.match(
+    views,
+    /function applyDashboardEditorDraft\(\)[\s\S]*?updateDashboardShortcutVisibilityControl\(item, item\.dataset\.tileId\)/,
+  );
+});
+
+test("dashboard visibility toggle updates valid shortcuts and ignores unknown ids", () => {
+  const dashboard = fs.readFileSync(
+    path.join(testModeRoot, "Frontend", "js", "app-dashboard.js"),
+    "utf8",
+  );
+  const context = vm.createContext({
+    document: {
+      addEventListener() {},
+      getElementById() {
+        return { querySelector: () => null };
+      },
+      querySelector() {
+        return null;
+      },
+    },
+  });
+  vm.runInContext(
+    `${dashboard}\n` +
+      "globalThis.setDraft = (value) => { dashboardEditDraft = value; };\n" +
+      "globalThis.getDraft = () => dashboardEditDraft;",
+    context,
+  );
+  context.setDraft({ hidden: [] });
+
+  context.toggleDashboardShortcutVisibility("whatsAppInboxAction");
+  assert.deepEqual(
+    Array.from(context.getDraft().hidden),
+    ["whatsAppInboxAction"],
+  );
+  context.toggleDashboardShortcutVisibility("unknownShortcut");
+  assert.deepEqual(
+    Array.from(context.getDraft().hidden),
+    ["whatsAppInboxAction"],
+  );
+  context.toggleDashboardShortcutVisibility("whatsAppInboxAction");
+  assert.deepEqual(Array.from(context.getDraft().hidden), []);
 });
 
 test("fullscreen scanner uses the existing background gradient token", () => {

@@ -3,11 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { readViewSource } = require("./helpers/test-mode-frontend-sources");
+const { readTestModeBackendSource } = require("./helpers/test-mode-backend-source");
 
-const backendSource = fs.readFileSync(
-  path.join(__dirname, "..", "TestMode", "Backend", "Code.js"),
-  "utf8",
-);
+const backendSource = readTestModeBackendSource();
 const frontendPath = path.join(__dirname, "..", "TestMode", "Frontend");
 const MESSAGE_HEADERS = [
   "Received At", "Phone", "Direction", "Message Type", "Message",
@@ -1048,10 +1047,7 @@ test("Test Mode UI continues using the existing inbox and text-reply request sha
     path.join(frontendPath, "js", "app-cards-admin.js"),
     "utf8",
   );
-  const views = fs.readFileSync(
-    path.join(frontendPath, "js", "app-views.js"),
-    "utf8",
-  );
+  const views = readViewSource();
   assert.match(html, /<input(?=[^>]*id="newStudentPhone")(?=[^>]*type="tel")[^>]*>/);
   assert.match(cards, /apiCall\("send_whatsapp_qr"/);
   assert.match(cards, /apiCall\("send_whatsapp_qr_all"/);
