@@ -7,7 +7,7 @@
 #mainContainer.is-whatsapp-view > #whatsAppView:not(#dashboardView):not(#loginView) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   width: 100%;
   max-width: none;
   height: 100%;
@@ -218,9 +218,14 @@
   border-inline-start: 3px solid #25a884;
 }
 
-#whatsAppView .whatsapp-context-panel .whatsapp-connection-details,
-#whatsAppView .whatsapp-context-panel .whatsapp-campaigns {
-  flex: 0 0 auto;
+#appSettingsView .whatsapp-settings-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+#appSettingsView .whatsapp-settings-panel > details {
+  min-width: 0;
   margin: 0;
   padding: 14px;
   border: 1px solid var(--card-border);
@@ -229,7 +234,7 @@
   box-shadow: var(--shadow);
 }
 
-#whatsAppView .whatsapp-context-panel summary {
+#appSettingsView .whatsapp-settings-panel summary {
   min-height: 28px;
   color: var(--text-main);
   font-size: 13px;
@@ -237,49 +242,32 @@
   cursor: pointer;
 }
 
-#whatsAppView .whatsapp-campaigns > summary {
+#appSettingsView .whatsapp-campaigns > summary {
   display: flex;
   align-items: center;
   min-height: 24px;
   cursor: pointer;
 }
 
-#whatsAppView .whatsapp-campaigns > summary h3 {
+#appSettingsView .whatsapp-campaigns > summary h3 {
   margin: 0;
   color: var(--text-main);
   font-size: 12px;
 }
 
-#whatsAppView .whatsapp-campaigns[open] {
-  max-height: min(34vh, 300px);
-  overflow: auto;
-}
-
-#whatsAppView .whatsapp-context-panel {
-  grid-column: 1;
-  grid-row: 4;
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  gap: 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-#whatsAppView .whatsapp-status-grid {
+#appSettingsView .whatsapp-status-grid {
   display: block;
   margin: 12px 0;
 }
 
-#whatsAppView .whatsapp-status-grid dt {
+#appSettingsView .whatsapp-status-grid dt {
   margin-block-start: 10px;
   color: var(--text-sub);
   font-size: 11px;
   font-weight: 650;
 }
 
-#whatsAppView .whatsapp-status-grid dd {
+#appSettingsView .whatsapp-status-grid dd {
   margin: 3px 0 0;
   padding-block-end: 8px;
   border-block-end: 1px solid var(--card-border);
@@ -289,24 +277,24 @@
   overflow-wrap: anywhere;
 }
 
-#whatsAppView .whatsapp-context-panel .report-note {
+#appSettingsView .whatsapp-settings-panel .report-note {
   font-size: 11px;
   line-height: 1.55;
 }
 
-#whatsAppView .whatsapp-campaign-actions {
+#appSettingsView .whatsapp-campaign-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-block-start: 10px;
 }
 
-#whatsAppView .whatsapp-campaign-actions .btn {
+#appSettingsView .whatsapp-campaign-actions .btn {
   min-height: 42px;
   justify-content: center;
 }
 
-#whatsAppView .whatsapp-campaigns > p {
+#appSettingsView .whatsapp-campaigns > p {
   margin-block: 10px 0;
 }
 
@@ -341,13 +329,8 @@
     font-size: 16px;
   }
 
-  #whatsAppView .whatsapp-page-header p {
-    max-width: 45vw;
-    font-size: 10px;
-  }
-
   #whatsAppInboxLayout.whatsapp-inbox {
-    height: auto;
+    height: 100%;
     min-height: 0;
     flex: 1 1 0;
     border-radius: 12px;
@@ -360,28 +343,12 @@
   #whatsAppInboxLayout .whatsapp-thread-panel {
     padding: 0;
   }
-
-  #whatsAppView .whatsapp-context-panel {
-    max-height: min(20vh, 140px);
-    flex: 0 0 auto;
-  }
-
-  #whatsAppView .whatsapp-context-panel .whatsapp-connection-details,
-  #whatsAppView .whatsapp-context-panel .whatsapp-campaigns {
-    padding: 10px 12px;
-  }
-}
-
-@media (min-width: 761px) and (max-width: 1179px) {
-  #whatsAppView .whatsapp-context-panel {
-    max-height: 220px;
-  }
 }
 
 @media (min-width: 1180px) {
   #mainContainer.is-whatsapp-view > #whatsAppView:not(#dashboardView):not(#loginView) {
     display: grid;
-    grid-template-columns: minmax(270px, 31%) minmax(0, 1fr) minmax(230px, 250px);
+    grid-template-columns: minmax(270px, 31%) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
     align-content: stretch;
     align-items: stretch;
@@ -408,10 +375,6 @@
     height: 100%;
   }
 
-  #whatsAppView .whatsapp-context-panel {
-    grid-column: 3;
-    grid-row: 3;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

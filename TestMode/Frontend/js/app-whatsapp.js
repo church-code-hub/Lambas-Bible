@@ -377,6 +377,16 @@ function whatsAppRenderConversations() {
   });
 }
 
+function whatsAppGetDisplayStatus(message) {
+  const status = String(message && message.status || "");
+  if (status !== "accepted") return status;
+  const sentAt = Date.parse(message.timestamp || "");
+  const deliveryStatusTimeoutMs = 10 * 60 * 1000;
+  return !Number.isFinite(sentAt) || Date.now() - sentAt >= deliveryStatusTimeoutMs
+    ? "unconfirmed"
+    : status;
+}
+
 function whatsAppRenderMessages() {
   const container = whatsAppElement("whatsAppMessages");
   const conversation = whatsAppGetActiveConversation();
@@ -399,9 +409,10 @@ function whatsAppRenderMessages() {
   const windowOpen = whatsAppWindowIsOpen(conversation);
   const hasConversation = Boolean(conversation);
   const hasTemplates = Object.keys(whatsAppUiState.templates).length > 0;
-  const templateVisible = hasConversation && !windowOpen && hasTemplates;
+  const templateMode = hasConversation && !windowOpen && hasTemplates;
+  const templatesAvailable = hasConversation && hasTemplates;
   const templateParametersVisible =
-    templateVisible &&
+    templatesAvailable &&
     !whatsAppTemplateUsesAutomaticData(whatsAppSelectedTemplateType());
 
   inbox?.classList.toggle("has-active-conversation", hasConversation);
@@ -422,27 +433,27 @@ function whatsAppRenderMessages() {
       : "";
   }
   if (replyForm)
-    replyForm.classList.toggle("is-template-mode", templateVisible);
+    replyForm.classList.toggle("is-template-mode", templateMode);
   if (replyInput) {
     replyInput.disabled = !hasConversation || !windowOpen;
-    replyInput.hidden = templateVisible;
+    replyInput.hidden = templateMode;
   }
   if (sendButton) sendButton.disabled = !hasConversation || !windowOpen;
-  if (sendButton) sendButton.hidden = templateVisible;
+  if (sendButton) sendButton.hidden = templateMode;
   if (imageButton) {
-    imageButton.hidden = !hasConversation || !windowOpen || templateVisible;
+    imageButton.hidden = !hasConversation || !windowOpen;
     imageButton.disabled =
-      !hasConversation || !windowOpen || templateVisible || whatsAppUiState.sending;
+      !hasConversation || !windowOpen || whatsAppUiState.sending;
   }
 
   if (templateSelect) {
-    templateSelect.hidden = !templateVisible;
-    templateSelect.disabled = !templateVisible || whatsAppUiState.sending;
+    templateSelect.hidden = !templatesAvailable;
+    templateSelect.disabled = !templatesAvailable || whatsAppUiState.sending;
   }
   if (templateButton) {
-    templateButton.hidden = !templateVisible;
+    templateButton.hidden = !templatesAvailable;
     templateButton.disabled =
-      !templateVisible || !templateSelect?.value || whatsAppUiState.sending;
+      !templatesAvailable || !templateSelect?.value || whatsAppUiState.sending;
   }
   if (templateParameters) {
     templateParameters.hidden = !templateParametersVisible;
@@ -544,9 +555,10 @@ function whatsAppRenderMessages() {
     meta.appendChild(time);
     if (message.direction === "outbound" && message.status) {
       const status = document.createElement("span");
-      const statusKey = `whatsAppStatus${message.status
+      const displayStatus = whatsAppGetDisplayStatus(message);
+      const statusKey = `whatsAppStatus${displayStatus
         .charAt(0)
-        .toUpperCase()}${message.status.slice(1)}`;
+          .toUpperCase()}${displayStatus.slice(1)}`;
       status.textContent = whatsAppText(statusKey);
       meta.appendChild(status);
     }
@@ -746,7 +758,7 @@ async function whatsAppRefreshAfterSend() {
 }
 
 async function loadWhatsAppAutomationStatus() {
-  if (currentActiveViewId !== "whatsAppView") return;
+  if (!["whatsAppView", "appSettingsView"].includes(currentActiveViewId)) return;
   const generation = whatsAppUiState.generation;
   try {
     const result = await apiCall("get_whatsapp_automation_status");

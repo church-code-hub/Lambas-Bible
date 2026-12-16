@@ -472,6 +472,7 @@ function openFollowupView() {
 function openAppSettings() {
   if (!currentUser) return;
   showView("appSettingsView");
+  whatsAppBindUi();
   loadWhatsAppAutomationStatus();
 }
 

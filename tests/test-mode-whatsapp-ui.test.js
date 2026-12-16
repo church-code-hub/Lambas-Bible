@@ -43,22 +43,24 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
     "utf8",
   );
 
-  assert.match(index, /app-whatsapp\.js\?v=7/);
+  assert.match(index, /app-whatsapp\.js\?v=8/);
   assert.match(index, /app-core\.js\?v=84/);
   assert.match(index, /app-cards-admin\.js\?v=79/);
-  assert.match(index, /app-i18n-ar\.js\?v=5/);
-  assert.match(index, /app-i18n-en\.js\?v=5/);
-  assert.match(index, /styles\.css\?v=104/);
-  assert.match(serviceWorker, /app-whatsapp\.js\?v=7/);
+  assert.match(index, /app-i18n-ar\.js\?v=6/);
+  assert.match(index, /app-i18n-en\.js\?v=6/);
+  assert.match(index, /styles\.css\?v=105/);
+  assert.match(serviceWorker, /app-whatsapp\.js\?v=8/);
   assert.match(serviceWorker, /app-core\.js\?v=84/);
   assert.match(serviceWorker, /app-cards-admin\.js\?v=79/);
-  assert.match(serviceWorker, /app-i18n-ar\.js\?v=5/);
-  assert.match(serviceWorker, /app-i18n-en\.js\?v=5/);
-  assert.match(serviceWorker, /styles\.css\?v=104/);
+  assert.match(serviceWorker, /app-i18n-ar\.js\?v=6/);
+  assert.match(serviceWorker, /app-i18n-en\.js\?v=6/);
+  assert.match(serviceWorker, /styles\.css\?v=105/);
   assert.match(styles, /10-whatsapp\.css\?v=4/);
   assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=4/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v35/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v36/);
+  assert.match(serviceWorker, /14-whatsapp-workspace\.css\?v=3/);
+  assert.match(serviceWorker, /app-whatsapp\.js\?v=8/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -147,14 +149,16 @@ test("WhatsApp inbox selectors and script order match the Test Mode page", () =>
   for (const id of referencedIds)
     assert.ok(ids.has(id), `WhatsApp UI references missing element ${id}`);
   assert.ok(
-    index.indexOf('src="./js/app-whatsapp.js?v=7"') >
+    index.indexOf('src="./js/app-whatsapp.js?v=8"') >
       index.indexOf('src="./js/app-view-settings.js?v=1"'),
     "WhatsApp overrides should load after the existing view functions",
   );
 });
 
-test("WhatsApp inbox appears before setup controls and uses a mobile chat layout", () => {
+test("WhatsApp setup controls live in App Settings and the inbox keeps its mobile layout", () => {
   const index = fs.readFileSync(path.join(frontendRoot, "index.html"), "utf8");
+  const settingsStart = index.indexOf('id="appSettingsView"');
+  const inboxStart = index.indexOf('id="whatsAppView"');
   const styles = fs.readFileSync(
     path.join(frontendRoot, "css", "10-whatsapp.css"),
     "utf8",
@@ -163,12 +167,13 @@ test("WhatsApp inbox appears before setup controls and uses a mobile chat layout
   const setupPosition = index.indexOf('class="whatsapp-connection-details"');
   const campaignPosition = index.indexOf('id="whatsAppCampaigns"');
 
-  assert.ok(inboxPosition >= 0);
-  assert.ok(setupPosition > inboxPosition);
-  assert.ok(campaignPosition > inboxPosition);
+  assert.ok(settingsStart >= 0 && inboxStart > settingsStart);
+  assert.ok(setupPosition > settingsStart && setupPosition < inboxStart);
+  assert.ok(campaignPosition > settingsStart && campaignPosition < inboxStart);
+  assert.ok(inboxPosition > inboxStart);
+  assert.doesNotMatch(index.slice(inboxStart), /whatsAppConnectionStatus|whatsAppCampaigns/);
   assert.match(index, /id="whatsAppActiveAvatar"/);
   assert.match(index, /class="whatsapp-search-field"/);
-  assert.match(styles, /height: min\(72svh, 700px\)/);
   assert.match(styles, /\.whatsapp-inbox\.has-active-conversation \.whatsapp-thread-panel/);
   assert.match(styles, /grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(styles, /\.whatsapp-conversation-filters \.btn \{\s*width: auto;\s*flex: 0 0 auto;/);
@@ -192,22 +197,24 @@ test("WhatsApp workspace fills the available desktop and mobile viewport", () =>
   assert.match(styles, /#whatsAppInboxLayout\.whatsapp-inbox\s*\{[^}]*flex:\s*1 1 0/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*inset-block-end:\s*calc\(68px/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(index, /class="whatsapp-context-panel"[\s\S]*class="whatsapp-connection-details" open[\s\S]*id="whatsAppCampaigns"/);
-  assert.match(styles, /@media \(min-width: 1180px\)[\s\S]*grid-template-columns:\s*minmax\(270px,\s*31%\)\s*minmax\(0,\s*1fr\)\s*minmax\(230px,\s*250px\)/);
+  assert.match(index, /class="whatsapp-settings-panel"[\s\S]*class="whatsapp-connection-details" open[\s\S]*id="whatsAppCampaigns"/);
+  assert.match(styles, /@media \(min-width: 1180px\)[\s\S]*grid-template-columns:\s*minmax\(270px,\s*31%\)\s*minmax\(0,\s*1fr\)/);
   assert.match(styles, /#whatsAppView \.whatsapp-reply-composer textarea/);
   assert.match(styles, /#whatsAppView \.whatsapp-reply-composer select:disabled/);
   assert.match(styles, /#whatsAppView \.whatsapp-composer-actions \.btn:focus-visible/);
   assert.match(styles, /#whatsAppView \.whatsapp-send-button:not\(:disabled\):hover/);
   assert.match(index, /id="whatsAppSendButton"[\s\S]*class="whatsapp-send-label" data-i18n="whatsAppReply"/);
-  assert.match(styles, /#whatsAppView \.whatsapp-status-grid dt/);
-  assert.match(styles, /@media \(max-width: 760px\)[\s\S]*max-height:\s*min\(20vh,\s*140px\)/);
+  assert.match(styles, /#appSettingsView \.whatsapp-status-grid dt/);
+  assert.match(styles, /#appSettingsView \.whatsapp-settings-panel/);
+  assert.match(styles, /grid-template-rows:\s*auto auto minmax\(0,\s*1fr\)/);
+  assert.match(styles, /#whatsAppInboxLayout\.whatsapp-inbox\s*\{[^}]*height:\s*100%[^}]*min-height:\s*0/);
   assert.match(serviceWorker, /css\/14-whatsapp-workspace\.css/);
   const views = fs.readFileSync(
     path.join(frontendRoot, "js", "app-views.js"),
     "utf8",
   );
-  assert.match(index, /app-views\.js\?v=100/);
-  assert.match(serviceWorker, /app-views\.js\?v=100/);
+  assert.match(index, /app-views\.js\?v=101/);
+  assert.match(serviceWorker, /app-views\.js\?v=101/);
   const displaySelection =
     views.match(/const activeViewDisplay =([\s\S]*?);[\s\S]*?el\.style\.display/)?.[1] ||
     "";
@@ -461,6 +468,7 @@ test("WhatsApp thread switches to the approved-template composer after the reply
     whatsAppReplyForm: { classList: { toggle: (name, value) => classState[name] = value } },
     whatsAppReplyInput: {},
     whatsAppSendButton: {},
+    whatsAppImageButton: {},
     whatsAppTemplateSelect: { value: "qr_ready_test" },
     whatsAppSendTemplateButton: {},
     whatsAppTemplateParameters: {},
@@ -487,7 +495,7 @@ test("WhatsApp thread switches to the approved-template composer after the reply
     },
     whatsAppElement: (id) => elements[id],
     whatsAppGetActiveConversation: () => conversation,
-    whatsAppWindowIsOpen: () => false,
+    whatsAppWindowIsOpen: (activeConversation) => activeConversation.windowOpen,
     whatsAppContactInitials: () => "MJ",
     whatsAppText: (key) => key,
     whatsAppFormatDate: () => "",
@@ -521,6 +529,91 @@ test("WhatsApp thread switches to the approved-template composer after the reply
   elements.whatsAppTemplateSelect.value = "checkout_ready_test";
   vm.runInContext("whatsAppRenderMessages();", context);
   assert.equal(elements.whatsAppTemplateParameters.hidden, false);
+
+  conversation.windowOpen = true;
+  elements.whatsAppTemplateSelect.value = "qr_ready_test";
+  vm.runInContext("whatsAppRenderMessages();", context);
+  assert.equal(classState["is-template-mode"], false);
+  assert.equal(elements.whatsAppReplyInput.hidden, false);
+  assert.equal(elements.whatsAppSendButton.hidden, false);
+  assert.equal(elements.whatsAppImageButton.hidden, false);
+  assert.equal(elements.whatsAppTemplateSelect.hidden, false);
+  assert.equal(elements.whatsAppSendTemplateButton.hidden, false);
+  assert.equal(elements.whatsAppTemplateParameters.hidden, true);
+});
+
+test("accepted WhatsApp messages become unconfirmed if no delivery update arrives", () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const statusFunction =
+    source.match(/function whatsAppGetDisplayStatus\(message\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(statusFunction);
+  const context = vm.createContext({});
+  vm.runInContext(
+    `${statusFunction}\nglobalThis.getDisplayStatus = whatsAppGetDisplayStatus;`,
+    context,
+  );
+
+  assert.equal(
+    context.getDisplayStatus({
+      status: "accepted",
+      timestamp: new Date(Date.now() - 11 * 60 * 1000).toISOString(),
+    }),
+    "unconfirmed",
+  );
+  assert.equal(
+    context.getDisplayStatus({
+      status: "accepted",
+      timestamp: new Date().toISOString(),
+    }),
+    "accepted",
+  );
+  assert.equal(
+    context.getDisplayStatus({ status: "delivered", timestamp: "" }),
+    "delivered",
+  );
+});
+
+test("WhatsApp connection status loads from App Settings", async () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const views = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-views.js"),
+    "utf8",
+  );
+  const loadFunction =
+    source.match(/async function loadWhatsAppAutomationStatus\(\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const openSettingsFunction =
+    views.match(/function openAppSettings\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.ok(loadFunction && openSettingsFunction);
+  assert.match(openSettingsFunction, /whatsAppBindUi\(\);[\s\S]*loadWhatsAppAutomationStatus\(\);/);
+
+  let rerendered = false;
+  const context = vm.createContext({
+    currentActiveViewId: "appSettingsView",
+    whatsAppUiState: { generation: 1, connectionStatus: null, templates: {} },
+    apiCall: async (action) => {
+      assert.equal(action, "get_whatsapp_automation_status");
+      return {
+        success: true,
+        approvedTemplates: { qr_unsent: "qr_ready_test" },
+      };
+    },
+    whatsAppText: (key) => key,
+    rerenderWhatsAppView() {
+      rerendered = true;
+    },
+  });
+  vm.runInContext(loadFunction, context);
+  await context.loadWhatsAppAutomationStatus();
+  assert.equal(rerendered, true);
+  assert.equal(context.whatsAppUiState.templates.qr_unsent, "qr_ready_test");
 });
 
 test("WhatsApp inbox sends automatic QR templates without user-entered parameters", async () => {
