@@ -391,7 +391,7 @@ test("WhatsApp diagnostics scan past inbound history for the latest 50 outbound 
       "", failed ? "Provider rejected message" : "", false, "", "", "", "",
     ];
   });
-  const inboundRows = Array.from({ length: 60 }, (_, index) => [
+  const inboundRows = Array.from({ length: 1100 }, (_, index) => [
     new Date(), phone, "inbound", "text", `Reply ${index}`,
     `wamid.inbound-${index}`, "", phone, phone, "", "", false, "", "", "", "",
   ]);
