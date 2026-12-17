@@ -67,6 +67,244 @@ function getWhatsAppAutomationStatus_() {
   };
 }
 
+function diagnoseWhatsAppDelivery_() {
+  const config = getWhatsAppConfig_();
+  const status = getWhatsAppAutomationStatus_();
+  const templates = getApprovedWhatsAppTemplates_();
+  const missingApiProperties = [];
+  if (!String(config.accessToken || "").trim()) {
+    missingApiProperties.push("TEST_WHATSAPP_ACCESS_TOKEN");
+  }
+  if (!String(config.phoneNumberId || "").trim()) {
+    missingApiProperties.push("TEST_WHATSAPP_PHONE_NUMBER_ID");
+  }
+  if (!/^[0-9]{5,32}$/.test(config.phoneNumberId || "")) {
+    missingApiProperties.push("TEST_WHATSAPP_PHONE_NUMBER_ID (invalid)");
+  }
+  if (!/^v\d+\.\d+$/.test(config.graphVersion)) {
+    missingApiProperties.push("TEST_WHATSAPP_GRAPH_API_VERSION (invalid)");
+  }
+
+  const checks = [
+    {
+      id: "configuration",
+      status: status.providerImplemented && templates.valid ? "ready" : "blocked",
+      missingProperties: status.missingProperties,
+    },
+    {
+      id: "templates",
+      status: templates.valid ? "configured" : "blocked",
+      templateNames: templates.valid ? Object.values(templates.templates) : [],
+    },
+    diagnoseWhatsAppMetaConnection_(config, missingApiProperties),
+    {
+      id: "deliveryWebhook",
+      status: String(config.gatewayToken || "").trim() &&
+          /^[0-9]{5,32}$/.test(config.phoneNumberId || "")
+        ? "configured"
+        : "blocked",
+    },
+    diagnoseWhatsAppRecentDelivery_(),
+  ];
+
+  return {
+    success: true,
+    checkedAt: new Date().toISOString(),
+    checks,
+  };
+}
+
+function diagnoseWhatsAppMetaConnection_(config, missingProperties) {
+  if (missingProperties.length) {
+    return {
+      id: "metaConnection",
+      status: "not_run",
+      missingProperties,
+    };
+  }
+
+  try {
+    const response = UrlFetchApp.fetch(
+      whatsappGraphUrl_(
+        config,
+        config.phoneNumberId + "?fields=id,display_phone_number,verified_name",
+      ),
+      {
+        method: "get",
+        headers: { Authorization: "Bearer " + config.accessToken },
+        muteHttpExceptions: true,
+      },
+    );
+    const httpStatus = response.getResponseCode();
+    let body;
+    try {
+      body = JSON.parse(response.getContentText() || "{}");
+    } catch (error) {
+      return {
+        id: "metaConnection",
+        status: "failed",
+        httpStatus,
+        detail: "Meta returned an invalid JSON response.",
+      };
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return {
+        id: "metaConnection",
+        status: "failed",
+        httpStatus,
+        detail: "Meta returned an invalid response object.",
+      };
+    }
+
+    if (httpStatus < 200 || httpStatus >= 300 || body.error) {
+      const providerError = body.error || {};
+      return {
+        id: "metaConnection",
+        status: "failed",
+        httpStatus,
+        providerCode: providerError.code || "",
+        providerSubcode: providerError.error_subcode || "",
+        detail: sanitizeWhatsAppDiagnosticText_(
+          providerError.message || "Meta rejected the phone number access check.",
+        ),
+      };
+    }
+    if (String(body.id || "") !== String(config.phoneNumberId)) {
+      return {
+        id: "metaConnection",
+        status: "failed",
+        httpStatus,
+        detail: "Meta did not return the configured WhatsApp phone number ID.",
+      };
+    }
+    return {
+      id: "metaConnection",
+      status: "ready",
+      httpStatus,
+    };
+  } catch (error) {
+    const detail = sanitizeWhatsAppDiagnosticText_(
+      error && error.message ? error.message : error,
+    );
+    console.warn("WhatsApp Meta connection check failed.", detail);
+    return {
+      id: "metaConnection",
+      status: "failed",
+      detail,
+    };
+  }
+}
+
+function diagnoseWhatsAppRecentDelivery_() {
+  const counts = {
+    accepted: 0,
+    sent: 0,
+    delivered: 0,
+    read: 0,
+    failed: 0,
+  };
+  try {
+    const sheet = getTestSpreadsheet_().getSheetByName("WhatsApp Messages");
+    if (!sheet || sheet.getLastRow() < 2) {
+      return { id: "recentDelivery", status: "not_run", counts };
+    }
+
+    const lastColumn = sheet.getLastColumn();
+    const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+      .map((value) => String(value || "").trim());
+    const directionColumn = headers.indexOf("Direction");
+    const statusColumn = headers.indexOf("Status");
+    const receivedAtColumn = headers.indexOf("Received At");
+    const failureColumn = headers.indexOf("Delivery Failure");
+    if ([directionColumn, statusColumn, receivedAtColumn].some((column) => column < 0)) {
+      return {
+        id: "recentDelivery",
+        status: "failed",
+        counts,
+        detail: "The WhatsApp message sheet is missing delivery status columns.",
+      };
+    }
+
+    const maxOutboundRecords = 50;
+    const rowBatchSize = 1000;
+    const messageIdColumn = headers.indexOf("WhatsApp Message ID");
+    let outboundCount = 0;
+    let latestOutbound = null;
+    let latestFailure = "";
+    let staleAcceptedCount = 0;
+    const now = Date.now();
+    let lastRowToScan = sheet.getLastRow();
+
+    while (lastRowToScan >= 2 && outboundCount < maxOutboundRecords) {
+      const firstRowToScan = Math.max(2, lastRowToScan - rowBatchSize + 1);
+      const rows = sheet.getRange(
+        firstRowToScan,
+        1,
+        lastRowToScan - firstRowToScan + 1,
+        lastColumn,
+      ).getValues();
+      for (let index = rows.length - 1; index >= 0; index--) {
+        const row = rows[index];
+        if (String(row[directionColumn] || "").toLowerCase() !== "outbound") continue;
+        outboundCount++;
+        const messageStatus = String(row[statusColumn] || "").toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(counts, messageStatus)) {
+          counts[messageStatus]++;
+        }
+        if (!latestOutbound) {
+          latestOutbound = {
+            status: messageStatus || "unknown",
+            messageIdPresent: messageIdColumn >= 0 && Boolean(row[messageIdColumn]),
+          };
+        }
+        if (!latestFailure && messageStatus === "failed" && failureColumn >= 0) {
+          latestFailure = sanitizeWhatsAppDiagnosticText_(row[failureColumn]);
+        }
+        const receivedAt = row[receivedAtColumn] instanceof Date
+          ? row[receivedAtColumn].getTime()
+          : Date.parse(String(row[receivedAtColumn] || ""));
+        if (
+          messageStatus === "accepted" &&
+          Number.isFinite(receivedAt) &&
+          now - receivedAt >= 10 * 60 * 1000
+        ) staleAcceptedCount++;
+        if (outboundCount >= maxOutboundRecords) break;
+      }
+      lastRowToScan = firstRowToScan - 1;
+    }
+
+    if (!outboundCount) return { id: "recentDelivery", status: "not_run", counts };
+    const result = {
+      id: "recentDelivery",
+      status: counts.failed ? "failed" : staleAcceptedCount ? "warning" : "ready",
+      counts,
+      outboundCount,
+      latestOutbound,
+      staleAcceptedCount,
+    };
+    if (latestFailure) result.latestFailure = latestFailure;
+    return result;
+  } catch (error) {
+    const detail = sanitizeWhatsAppDiagnosticText_(
+      error && error.message ? error.message : error,
+    );
+    console.error("WhatsApp delivery history check failed.", detail);
+    return {
+      id: "recentDelivery",
+      status: "failed",
+      counts,
+      detail,
+    };
+  }
+}
+
+function sanitizeWhatsAppDiagnosticText_(value) {
+  return String(value || "")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
+    .replace(/access_token[=:]\s*[^&\s]+/gi, "access_token=[redacted]")
+    .slice(0, 200);
+}
+
 function validateWhatsAppAutomationIntent_(data) {
   const payload = data || {};
   const campaignTypes = ["qr_unsent", "checkout_all", "birthday"];
@@ -1384,8 +1622,14 @@ function recordWhatsAppOutboundMessage_(recipient, message, messageId, status, f
     const latestInbound = getLatestInboundDateFromRows_(rows, recipient);
     const type = String(message && message.type || "unknown");
     const extracted = whatsappMessageContent_(message || {});
-    if (type === "template")
-      extracted.content = `Template: ${String(message.template && message.template.name || "")}`;
+    if (type === "template") {
+      const preview = whatsappTemplateMessagePreview_(
+        message.template,
+        status !== "failed",
+      );
+      extracted.content = preview.content;
+      extracted.mediaReference = preview.mediaReference;
+    }
     sheet.appendRow([
       new Date(), recipient, "outbound", type,
       safeWhatsAppCell_(extracted.content), messageId || "", status || "sent",
@@ -1394,6 +1638,41 @@ function recordWhatsAppOutboundMessage_(recipient, message, messageId, status, f
       "", "", status === "failed" ? new Date() : "",
     ]);
   });
+}
+
+function whatsappTemplateMessagePreview_(template, includeMedia) {
+  const name = String(template && template.name || "approved template")
+    .replace(/[\r\n]/g, " ")
+    .slice(0, 128);
+  const components = template && Array.isArray(template.components)
+    ? template.components
+    : [];
+  const variables = [];
+  let mediaReference = "";
+  let hasImage = false;
+  components.forEach((component) => {
+    if (!component || !Array.isArray(component.parameters)) return;
+    component.parameters.forEach((parameter) => {
+      if (component.type === "body" && parameter.type === "text") {
+        const value = String(parameter.text || "").replace(/\s+/g, " ").trim();
+        if (value) variables.push(value);
+      }
+      if (component.type === "header" && parameter.type === "image") {
+        const imageId = String(parameter.image && parameter.image.id || "").trim();
+        if (/^[A-Za-z0-9._:-]{1,256}$/.test(imageId)) {
+          hasImage = true;
+          if (includeMedia) mediaReference = imageId;
+        }
+      }
+    });
+  });
+  const lines = [`Template: ${name}`];
+  if (variables.length) lines.push(`Variables: ${variables.join(", ")}`);
+  if (hasImage && includeMedia) lines.push("Image attached");
+  return {
+    content: lines.join("\n").slice(0, 4096),
+    mediaReference,
+  };
 }
 
 function applyWhatsAppDeliveryStatus_(status, recipient) {
@@ -1651,8 +1930,9 @@ function getWhatsAppMedia_(messageIdValue) {
   }
   const type = String(row[headers["Message Type"]] || "").toLowerCase();
   const mediaId = String(row[headers["Media Reference"]] || "").trim();
+  const mediaType = type === "template" && mediaId ? "image" : type;
   if (
-    !["image", "audio"].includes(type) ||
+    !["image", "audio"].includes(mediaType) ||
     !/^[A-Za-z0-9._:-]{1,256}$/.test(mediaId)
   ) {
     return {
@@ -1676,11 +1956,11 @@ function getWhatsAppMedia_(messageIdValue) {
     .split(";")[0]
     .trim()
     .toLowerCase();
-  const maxBytes = type === "image"
+  const maxBytes = mediaType === "image"
     ? WHATSAPP_MAX_IMAGE_BYTES_
     : WHATSAPP_MAX_AUDIO_BYTES_;
   const fileSize = Number(metadata.file_size);
-  const supportedMimeType = type === "image"
+  const supportedMimeType = mediaType === "image"
     ? ["image/jpeg", "image/png"].includes(mimeType)
     : WHATSAPP_AUDIO_MIME_TYPES_.includes(mimeType);
   if (!supportedMimeType) {

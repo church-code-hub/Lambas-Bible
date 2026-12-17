@@ -92,11 +92,14 @@
 }
 
 #whatsAppView .whatsapp-reply-composer {
+  min-width: 0;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--card-border);
-  border-radius: 14px;
-  background: var(--card-bg);
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, #25a884 26%, var(--card-border));
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, #25a884 5%, var(--card-bg)), var(--card-bg));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
 }
 
 #whatsAppView .whatsapp-reply-composer textarea,
@@ -150,7 +153,11 @@
 }
 
 #whatsAppView .whatsapp-reply-composer.is-template-mode {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
 }
 
 #whatsAppView .whatsapp-reply-composer.is-template-mode > textarea:first-of-type,
@@ -161,8 +168,55 @@
 }
 
 #whatsAppView .whatsapp-reply-composer.is-template-mode .whatsapp-composer-actions {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-column: 1 / -1;
-  justify-content: flex-start;
+  align-items: stretch;
+  gap: 10px;
+}
+
+#whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppTemplateSelect {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+}
+
+#whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppSendTemplateButton {
+  min-width: 176px;
+  min-height: 48px;
+  white-space: normal;
+}
+
+#whatsAppView .whatsapp-template-message-label,
+#whatsAppView .whatsapp-template-message-image {
+  display: block;
+  color: var(--text-sub);
+  font-size: 0.74rem;
+}
+
+#whatsAppView .whatsapp-template-message-name {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 750;
+}
+
+#whatsAppView .whatsapp-template-message-values {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+#whatsAppView .whatsapp-template-message-image {
+  margin-block-start: 5px;
+}
+
+#whatsAppView .whatsapp-template-body-note {
+  display: block;
+  margin-block-start: 6px;
+  color: var(--text-sub);
+  font-size: 0.72rem;
+  line-height: 1.4;
 }
 
 #whatsAppView .whatsapp-send-button:disabled,
@@ -282,6 +336,88 @@
   line-height: 1.55;
 }
 
+#appSettingsView .whatsapp-diagnostic-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-block-start: 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, #25a884 34%, var(--card-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, #25a884 6%, var(--card-bg));
+}
+
+#appSettingsView .whatsapp-diagnostic-panel h4 {
+  margin: 0 0 4px;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+#appSettingsView .whatsapp-diagnostic-panel p {
+  margin: 0;
+}
+
+#appSettingsView #whatsAppRunDiagnosticsButton {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+#appSettingsView .whatsapp-diagnostic-results:not([hidden]) {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  min-width: 0;
+  margin-block-start: 2px;
+}
+
+#appSettingsView .whatsapp-diagnostic-item {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-inline-start: 3px solid var(--text-sub);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+
+#appSettingsView .whatsapp-diagnostic-item[data-state="ready"],
+#appSettingsView .whatsapp-diagnostic-item[data-state="configured"] {
+  border-inline-start-color: #25a884;
+}
+
+#appSettingsView .whatsapp-diagnostic-item[data-state="warning"],
+#appSettingsView .whatsapp-diagnostic-item[data-state="blocked"],
+#appSettingsView .whatsapp-diagnostic-item[data-state="not_run"] {
+  border-inline-start-color: #d29b46;
+}
+
+#appSettingsView .whatsapp-diagnostic-item[data-state="failed"] {
+  border-inline-start-color: #d45d57;
+}
+
+#appSettingsView .whatsapp-diagnostic-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-main);
+  font-size: 11px;
+}
+
+#appSettingsView .whatsapp-diagnostic-heading span {
+  flex: 0 0 auto;
+  color: var(--text-sub);
+  font-weight: 700;
+}
+
+#appSettingsView .whatsapp-diagnostic-item p {
+  margin-block-start: 5px;
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 #appSettingsView .whatsapp-campaign-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -342,6 +478,30 @@
 
   #whatsAppInboxLayout .whatsapp-thread-panel {
     padding: 0;
+  }
+
+  #whatsAppView .whatsapp-reply-composer {
+    padding: 10px;
+  }
+
+  #whatsAppView .whatsapp-reply-composer.is-template-mode .whatsapp-composer-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppTemplateSelect,
+  #whatsAppView .whatsapp-reply-composer.is-template-mode #whatsAppSendTemplateButton {
+    grid-column: 1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #appSettingsView .whatsapp-diagnostic-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #appSettingsView #whatsAppRunDiagnosticsButton {
+    width: 100%;
+    white-space: normal;
   }
 }
 

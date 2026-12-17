@@ -47,7 +47,7 @@
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#0d1b2a" />
     <link rel="apple-touch-icon" href="Assets/icons/icon-192.png" />
-    <link rel="stylesheet" href="./css/styles.css?v=105" />
+    <link rel="stylesheet" href="./css/styles.css?v=106" />
   </head>
   <body data-theme="dark">
     <div class="ambient-blobs" aria-hidden="true">
@@ -561,6 +561,14 @@
               <dl id="whatsAppConnectionStatus" class="whatsapp-status-grid"></dl>
               <p class="report-note" data-i18n="whatsAppCredentialSafety">Credentials are stored only in the isolated Test Mode Apps Script project and are never shown here.</p>
               <p class="report-note" data-i18n="whatsAppStatusDisclaimer">These indicators report Test Mode settings only. They do not check Meta account status or verify message delivery.</p>
+              <div class="whatsapp-diagnostic-panel">
+                <div>
+                  <h4 data-i18n="whatsAppDiagnosticTitle">Send diagnostics</h4>
+                  <p class="report-note" data-i18n="whatsAppDiagnosticDescription">Checks Test Mode configuration, Meta API access, recent send results and delivery updates. Does not send a message.</p>
+                </div>
+                <button id="whatsAppRunDiagnosticsButton" class="btn secondary" type="button" data-i18n="whatsAppRunDiagnostics">Run checks</button>
+                <div id="whatsAppDiagnostics" class="whatsapp-diagnostic-results" role="status" aria-live="polite" hidden></div>
+              </div>
             </details>
             <details id="whatsAppCampaigns" class="whatsapp-campaigns">
               <summary>
@@ -1886,8 +1894,8 @@
     </div>
 
   <script src="./js/app-state.js?v=83"></script>
-  <script src="./js/app-i18n-ar.js?v=6"></script>
-  <script src="./js/app-i18n-en.js?v=6"></script>
+  <script src="./js/app-i18n-ar.js?v=7"></script>
+  <script src="./js/app-i18n-en.js?v=7"></script>
   <script src="./js/app-i18n.js?v=99"></script>
   <script src="./js/app-core.js?v=84"></script>
   <script src="./js/app-offline.js?v=80"></script>
@@ -1905,6 +1913,6 @@
   <script src="./js/app-auth.js?v=86"></script>
   <script src="./js/app-scanner-search.js?v=80"></script>
   <script src="./js/app-cards-admin.js?v=79"></script>
-  <script src="./js/app-whatsapp.js?v=8"></script>
+  <script src="./js/app-whatsapp.js?v=9"></script>
   </body>
 </html>

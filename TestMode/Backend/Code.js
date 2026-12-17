@@ -294,6 +294,8 @@ function doPost(e) {
       );
     } else if (action === "get_whatsapp_automation_status") {
       result = getWhatsAppAutomationStatus_();
+    } else if (action === "diagnose_whatsapp_delivery") {
+      result = diagnoseWhatsAppDelivery_();
     } else if (action === "send_whatsapp_birthday_campaign") {
       result = requireWhatsAppCampaignOwner_(identity.email) ||
         sendWhatsAppBirthdayMessages_();

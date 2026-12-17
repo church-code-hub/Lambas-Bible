@@ -284,6 +284,179 @@ test("status exposes actual readiness and missing property names, never credenti
   assert.doesNotMatch(JSON.stringify(ready), /test-access-token|test-gateway-secret/);
 });
 
+test("WhatsApp diagnostics verify Meta access without sending a message or exposing credentials", () => {
+  const { context, calls } = createWhatsAppContext({
+    fetch: (url, options) => {
+      assert.match(url, /\/123456789\?fields=id,display_phone_number,verified_name$/);
+      assert.equal(options.method, "get");
+      assert.equal(options.headers.Authorization, "Bearer test-access-token");
+      assert.equal("payload" in options, false);
+      return httpResponse(200, {
+        id: "123456789",
+        display_phone_number: "+15555550123",
+        verified_name: "Test number",
+      });
+    },
+  });
+  const result = context.diagnoseWhatsAppDelivery_();
+  const checks = Object.fromEntries(result.checks.map((check) => [check.id, check]));
+
+  assert.equal(result.success, true);
+  assert.equal(checks.configuration.status, "ready");
+  assert.equal(checks.templates.status, "configured");
+  assert.equal(checks.metaConnection.status, "ready");
+  assert.equal(checks.recentDelivery.status, "not_run");
+  assert.equal(calls.length, 1);
+  assert.match(backendSource, /action === "diagnose_whatsapp_delivery"[\s\S]*diagnoseWhatsAppDelivery_\(\)/);
+  assert.doesNotMatch(JSON.stringify(result), /test-access-token|test-gateway-secret|15555550123/);
+});
+
+test("WhatsApp diagnostics show Meta errors and skip the provider when settings are missing", () => {
+  const rejected = createWhatsAppContext({
+    fetch: () => httpResponse(401, {
+      error: {
+        message: "Invalid OAuth token; access_token=hidden-token",
+        code: 190,
+        error_subcode: 463,
+      },
+    }),
+  });
+  const failed = rejected.context.diagnoseWhatsAppDelivery_();
+  const metaFailure = failed.checks.find((check) => check.id === "metaConnection");
+  assert.equal(metaFailure.status, "failed");
+  assert.equal(metaFailure.httpStatus, 401);
+  assert.equal(metaFailure.providerCode, 190);
+  assert.match(metaFailure.detail, /access_token=\[redacted\]/);
+  assert.doesNotMatch(JSON.stringify(failed), /test-access-token|test-gateway-secret|hidden-token/);
+  assert.equal(rejected.calls.length, 1);
+
+  const missing = createWhatsAppContext({
+    properties: {
+      TEST_WHATSAPP_ACCESS_TOKEN: " ",
+      TEST_WHATSAPP_PHONE_NUMBER_ID: "",
+    },
+  });
+  const skipped = missing.context.diagnoseWhatsAppDelivery_();
+  const metaSkipped = skipped.checks.find((check) => check.id === "metaConnection");
+  assert.equal(metaSkipped.status, "not_run");
+  assert.ok(metaSkipped.missingProperties.includes("TEST_WHATSAPP_ACCESS_TOKEN"));
+  assert.equal(missing.calls.length, 0);
+});
+
+test("WhatsApp diagnostics treat whitespace-only gateway secrets as missing", () => {
+  const { context, calls } = createWhatsAppContext({
+    properties: {
+      TEST_WHATSAPP_ACCESS_TOKEN: " ",
+      TEST_WHATSAPP_GATEWAY_TOKEN: "   ",
+    },
+  });
+  const result = context.diagnoseWhatsAppDelivery_();
+  const checks = Object.fromEntries(result.checks.map((check) => [check.id, check]));
+
+  assert.equal(checks.deliveryWebhook.status, "blocked");
+  assert.equal(checks.metaConnection.status, "not_run");
+  assert.equal(calls.length, 0);
+});
+
+test("WhatsApp diagnostics flag accepted sends without later webhook status", () => {
+  const sheet = createSheet([
+    MESSAGE_HEADERS,
+    [
+      new Date(Date.now() - 15 * 60 * 1000), "201012345678", "outbound",
+      "template", "Template: birthday_test\nVariables: Test\nImage attached",
+      "wamid.accepted", "accepted", "201012345678", "201012345678",
+      "media-image-id", "", false, "", "", "", "",
+    ],
+  ]);
+  const { context } = createWhatsAppContext({
+    sheets: { "WhatsApp Messages": sheet },
+  });
+  const result = context.diagnoseWhatsAppDelivery_();
+  const delivery = result.checks.find((check) => check.id === "recentDelivery");
+  assert.equal(delivery.status, "warning");
+  assert.equal(delivery.counts.accepted, 1);
+  assert.equal(delivery.staleAcceptedCount, 1);
+  assert.equal(delivery.latestOutbound.messageIdPresent, true);
+  assert.doesNotMatch(JSON.stringify(delivery), /201012345678|media-image-id/);
+});
+
+test("WhatsApp diagnostics scan past inbound history for the latest 50 outbound sends", () => {
+  const phone = "201012345678";
+  const oldTimestamp = new Date(Date.now() - 15 * 60 * 1000);
+  const outboundRows = Array.from({ length: 55 }, (_, index) => {
+    const failed = index === 54;
+    return [
+      oldTimestamp, phone, "outbound", "text", "Test message",
+      `wamid.test-${index}`, failed ? "failed" : "accepted", phone, phone,
+      "", failed ? "Provider rejected message" : "", false, "", "", "", "",
+    ];
+  });
+  const inboundRows = Array.from({ length: 60 }, (_, index) => [
+    new Date(), phone, "inbound", "text", `Reply ${index}`,
+    `wamid.inbound-${index}`, "", phone, phone, "", "", false, "", "", "", "",
+  ]);
+  const sheet = createSheet([
+    MESSAGE_HEADERS,
+    ...outboundRows,
+    ...inboundRows,
+  ]);
+  const { context } = createWhatsAppContext({
+    sheets: { "WhatsApp Messages": sheet },
+  });
+
+  const result = context.diagnoseWhatsAppDelivery_();
+  const delivery = result.checks.find((check) => check.id === "recentDelivery");
+
+  assert.equal(delivery.outboundCount, 50);
+  assert.equal(delivery.counts.accepted, 49);
+  assert.equal(delivery.counts.failed, 1);
+  assert.equal(delivery.staleAcceptedCount, 49);
+  assert.equal(delivery.latestOutbound.status, "failed");
+  assert.equal(delivery.latestFailure, "Provider rejected message");
+});
+
+test("outbound template records retain submitted values and image-header media", () => {
+  const { context } = createWhatsAppContext();
+  const templateMessage = {
+    type: "template",
+    template: {
+      name: "birthday_test",
+      components: [
+        {
+          type: "header",
+          parameters: [{ type: "image", image: { id: "media-image-id" } }],
+        },
+        {
+          type: "body",
+          parameters: [{ type: "text", text: "Test" }],
+        },
+      ],
+    },
+  };
+  const sheet = context.getWhatsAppMessagesSheet_();
+  context.recordWhatsAppOutboundMessage_(
+    "+14155550100",
+    templateMessage,
+    "wamid.template",
+    "accepted",
+    "",
+  );
+  assert.match(sheet.data[1][4], /Template: birthday_test/);
+  assert.match(sheet.data[1][4], /Variables: Test/);
+  assert.match(sheet.data[1][4], /Image attached/);
+  assert.equal(sheet.data[1][9], "media-image-id");
+
+  context.recordWhatsAppOutboundMessage_(
+    "+14155550100",
+    templateMessage,
+    "",
+    "failed",
+    "Meta rejected the send.",
+  );
+  assert.doesNotMatch(sheet.data[2][4], /Image attached/);
+  assert.equal(sheet.data[2][9], "");
+});
+
 test("QR sending uploads the PNG as WhatsApp media and sends its media ID, not a link", () => {
   const { context, calls } = createWhatsAppContext();
   context.isWhatsAppConsentGranted_ = () => true;
@@ -774,7 +947,7 @@ test("inbound messages deduplicate and preserve non-text media references and la
   assert.equal(audioRow[9], "meta-audio-1");
 });
 
-test("WhatsApp media fetch is limited to recorded image and audio messages", () => {
+test("WhatsApp media fetch previews recorded images, audio, and template image headers", () => {
   const sheet = createSheet([
     MESSAGE_HEADERS,
     [
@@ -785,6 +958,12 @@ test("WhatsApp media fetch is limited to recorded image and audio messages", () 
     [
       new Date(), "201012345678", "inbound", "audio", "[audio message]",
       "wamid.audio", "received", "12", "201012345678", "meta-audio-id",
+      "", false, new Date(), "", "", "",
+    ],
+    [
+      new Date(), "201012345678", "outbound", "template",
+      "Template: qr_test\nVariables: Test\nImage attached",
+      "wamid.template", "accepted", "12", "201012345678", "meta-template-image",
       "", false, new Date(), "", "", "",
     ],
   ]);
@@ -806,8 +985,17 @@ test("WhatsApp media fetch is limited to recorded image and audio messages", () 
           file_size: 4,
         });
       }
+      if (url.endsWith("/meta-template-image")) {
+        return httpResponse(200, {
+          url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/template-image",
+          mime_type: "image/png",
+          file_size: 8,
+        });
+      }
       if (url.includes("lookaside.fbsbx.com/whatsapp_business/attachments/image"))
         return httpResponse(200, {}, [255, 216, 255]);
+      if (url.includes("lookaside.fbsbx.com/whatsapp_business/attachments/template-image"))
+        return httpResponse(200, {}, [137, 80, 78, 71, 13, 10, 26, 10]);
       if (url.includes("lookaside.fbsbx.com/whatsapp_business/attachments/audio"))
         return httpResponse(200, {}, [79, 103, 103, 83]);
       throw new Error("Unexpected media URL.");
@@ -823,7 +1011,14 @@ test("WhatsApp media fetch is limited to recorded image and audio messages", () 
   assert.equal(audio.success, true);
   assert.equal(audio.mimeType, "audio/ogg");
   assert.deepEqual(Array.from(Buffer.from(audio.base64, "base64")), [79, 103, 103, 83]);
-  assert.equal(calls.length, 4);
+  const templateImage = context.getWhatsAppMedia_("wamid.template");
+  assert.equal(templateImage.success, true);
+  assert.equal(templateImage.mimeType, "image/png");
+  assert.deepEqual(
+    Array.from(Buffer.from(templateImage.base64, "base64")),
+    [137, 80, 78, 71, 13, 10, 26, 10],
+  );
+  assert.equal(calls.length, 6);
   assert.doesNotMatch(JSON.stringify(image), /test-access-token/);
 });
 

@@ -18,6 +18,7 @@ const whatsAppUiState = {
   pollTimer: null,
   listenersBound: false,
   generation: 0,
+  diagnosticsRunning: false,
 };
 
 function whatsAppElement(id) {
@@ -103,6 +104,24 @@ function whatsAppFormatConversationTime(value) {
     month: "numeric",
     day: "numeric",
   });
+}
+
+function whatsAppParseTemplatePreview(value) {
+  const lines = String(value || "").split(/\r?\n/);
+  const match = lines[0]?.match(/^Template:\s*(.+)$/);
+  if (!match) return null;
+  const variablesLine = lines.find((line) => line.startsWith("Variables: "));
+  return {
+    name: match[1].trim(),
+    variables: variablesLine ? variablesLine.slice("Variables: ".length) : "",
+    hasImage: lines.includes("Image attached"),
+  };
+}
+
+function whatsAppGetMediaType(message) {
+  return message?.type === "template" && message.mediaReference
+    ? "image"
+    : message?.type || "";
 }
 
 function whatsAppContactInitials(name, phone = "") {
@@ -229,6 +248,168 @@ function whatsAppRenderConnectionStatus() {
       features.birthdayCampaign !== true;
 }
 
+function whatsAppDiagnosticDetails(check) {
+  const missing = Array.isArray(check.missingProperties)
+    ? check.missingProperties.join(", ")
+    : "";
+  if (check.id === "configuration") {
+    return missing
+      ? whatsAppText("whatsAppDiagnosticMissingProperties", { properties: missing })
+      : whatsAppText("whatsAppDiagnosticConfigurationReady");
+  }
+  if (check.id === "templates") {
+    const templates = Array.isArray(check.templateNames)
+      ? check.templateNames.join(", ")
+      : "";
+    return templates
+      ? whatsAppText("whatsAppDiagnosticTemplatesConfigured", { templates })
+      : whatsAppText("whatsAppDiagnosticTemplatesMissing");
+  }
+  if (check.id === "metaConnection") {
+    if (check.status === "not_run") {
+      return missing
+        ? whatsAppText("whatsAppDiagnosticMissingProperties", { properties: missing })
+        : whatsAppText("whatsAppDiagnosticMetaNotChecked");
+    }
+    if (check.status === "ready") {
+      return whatsAppText("whatsAppDiagnosticMetaConnected", {
+        httpStatus: check.httpStatus || "",
+      });
+    }
+    const providerCode = check.providerCode
+      ? `Meta ${whatsAppText("whatsAppDiagnosticErrorCode", { code: check.providerCode })}`
+      : "";
+    const httpStatus = check.httpStatus
+      ? `HTTP ${check.httpStatus}`
+      : "";
+    return [httpStatus, providerCode, check.detail].filter(Boolean).join(" · ") ||
+      whatsAppText("whatsAppDiagnosticMetaNotChecked");
+  }
+  if (check.id === "deliveryWebhook") {
+    return check.status === "configured"
+      ? whatsAppText("whatsAppDiagnosticWebhookNotVerified")
+      : whatsAppText("whatsAppDiagnosticWebhookMissing");
+  }
+  if (check.id === "recentDelivery") {
+    const counts = check.counts || {};
+    if (check.status === "not_run") {
+      return check.detail || whatsAppText("whatsAppDiagnosticNoHistory");
+    }
+    const summary = whatsAppText("whatsAppDiagnosticDeliveryCounts", {
+      accepted: counts.accepted || 0,
+      sent: counts.sent || 0,
+      delivered: counts.delivered || 0,
+      read: counts.read || 0,
+      failed: counts.failed || 0,
+    });
+    const stale = check.staleAcceptedCount
+      ? whatsAppText("whatsAppDiagnosticStaleAccepted", {
+        count: check.staleAcceptedCount,
+      })
+      : "";
+    const failure = check.latestFailure
+      ? whatsAppText("whatsAppDiagnosticLatestFailure", {
+        detail: check.latestFailure,
+      })
+      : "";
+    return [summary, stale, failure, check.detail].filter(Boolean).join(" · ");
+  }
+  return check.detail || "";
+}
+
+function whatsAppRenderDiagnostics(result) {
+  const container = whatsAppElement("whatsAppDiagnostics");
+  if (!container) return;
+  container.replaceChildren();
+  if (
+    !result?.success ||
+    !Array.isArray(result.checks) ||
+    !result.checks.length ||
+    result.checks.some((check) => !check || typeof check.id !== "string")
+  ) {
+    const error = document.createElement("p");
+    error.textContent =
+      result?.message || whatsAppText("whatsAppDiagnosticsFailed");
+    container.appendChild(error);
+    container.hidden = false;
+    return;
+  }
+
+  const labels = {
+    configuration: "whatsAppDiagnosticConfiguration",
+    templates: "whatsAppDiagnosticTemplates",
+    metaConnection: "whatsAppDiagnosticMetaConnection",
+    deliveryWebhook: "whatsAppDiagnosticDeliveryWebhook",
+    recentDelivery: "whatsAppDiagnosticRecentSends",
+  };
+  result.checks.forEach((check) => {
+    const item = document.createElement("section");
+    const allowedStates = [
+      "ready",
+      "configured",
+      "blocked",
+      "failed",
+      "warning",
+      "not_run",
+    ];
+    const state = allowedStates.includes(check.status) ? check.status : "not_run";
+    item.className = "whatsapp-diagnostic-item";
+    item.dataset.state = state;
+    const heading = document.createElement("div");
+    heading.className = "whatsapp-diagnostic-heading";
+    const title = document.createElement("strong");
+    title.textContent = whatsAppText(
+      labels[check.id] || "whatsAppDiagnosticRecentSends",
+    );
+    const stateLabel = document.createElement("span");
+    stateLabel.textContent = whatsAppText(`whatsAppDiagnosticState${state}`);
+    heading.append(title, stateLabel);
+    item.appendChild(heading);
+    const detail = whatsAppDiagnosticDetails(check);
+    if (detail) {
+      const description = document.createElement("p");
+      description.textContent = detail;
+      item.appendChild(description);
+    }
+    container.appendChild(item);
+  });
+  container.hidden = false;
+}
+
+async function whatsAppRunDiagnostics() {
+  const button = whatsAppElement("whatsAppRunDiagnosticsButton");
+  if (!button || whatsAppUiState.diagnosticsRunning) return;
+  whatsAppUiState.diagnosticsRunning = true;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  whatsAppSetLiveStatus("whatsAppDiagnosticsRunning");
+  try {
+    const result = await apiCall("diagnose_whatsapp_delivery");
+    if (
+      !result?.success ||
+      !Array.isArray(result.checks) ||
+      !result.checks.length ||
+      result.checks.some((check) => !check || typeof check.id !== "string")
+    ) {
+      throw new Error(
+        result?.message || whatsAppText("whatsAppDiagnosticsFailed"),
+      );
+    }
+    whatsAppRenderDiagnostics(result);
+    whatsAppSetLiveStatus("whatsAppDiagnosticsComplete");
+  } catch (error) {
+    whatsAppRenderDiagnostics({
+      success: false,
+      message: error?.message || whatsAppText("whatsAppDiagnosticsFailed"),
+    });
+    whatsAppSetLiveStatus("whatsAppDiagnosticsFailed");
+  } finally {
+    whatsAppUiState.diagnosticsRunning = false;
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
 function whatsAppRenderTemplateOptions() {
   const select = whatsAppElement("whatsAppTemplateSelect");
   if (!select) return;
@@ -350,16 +531,23 @@ function whatsAppRenderConversations() {
     phone.textContent = conversation.phone || "";
     const preview = document.createElement("span");
     preview.className = "whatsapp-conversation-preview";
+    const templatePreview = conversation.lastMessageType === "template"
+      ? whatsAppParseTemplatePreview(conversation.lastMessage)
+      : null;
     const isMediaPlaceholder =
       ["image", "audio"].includes(conversation.lastMessageType) &&
       conversation.lastMessage === `[${conversation.lastMessageType} message]`;
-    preview.textContent = isMediaPlaceholder
-      ? whatsAppText(
+    preview.textContent = templatePreview
+      ? whatsAppText("whatsAppTemplateConversationPreview", {
+        name: templatePreview.name,
+      })
+      : isMediaPlaceholder
+        ? whatsAppText(
           conversation.lastMessageType === "image"
             ? "whatsAppImageMessage"
             : "whatsAppAudioMessage",
         )
-      : conversation.lastMessage || "";
+        : conversation.lastMessage || "";
     button.append(avatar, name, time, phone, preview);
 
     const unreadCount = Number(conversation.unreadCount || 0);
@@ -409,7 +597,7 @@ function whatsAppRenderMessages() {
   const windowOpen = whatsAppWindowIsOpen(conversation);
   const hasConversation = Boolean(conversation);
   const hasTemplates = Object.keys(whatsAppUiState.templates).length > 0;
-  const templateMode = hasConversation && !windowOpen && hasTemplates;
+  const templateMode = hasConversation && !windowOpen;
   const templatesAvailable = hasConversation && hasTemplates;
   const templateParametersVisible =
     templatesAvailable &&
@@ -462,7 +650,16 @@ function whatsAppRenderMessages() {
   }
   if (templateParametersLabel)
     templateParametersLabel.hidden = !templateParametersVisible;
-  if (templateHelp) templateHelp.hidden = !templateParametersVisible;
+  if (templateHelp) {
+    const showTemplateHelp =
+      hasConversation && (!windowOpen || templatesAvailable);
+    templateHelp.hidden = !showTemplateHelp;
+    templateHelp.textContent = !templatesAvailable
+      ? whatsAppText("whatsAppNoApprovedTemplatesHelp")
+      : templateSelect?.value
+        ? whatsAppText("whatsAppTemplateHelp")
+        : whatsAppText("whatsAppTemplateSelectionHelp");
+  }
 
   if (!container) return;
   container.setAttribute(
@@ -529,10 +726,40 @@ function whatsAppRenderMessages() {
     bubble.className = `whatsapp-message-bubble ${
       message.direction === "outbound" ? "is-outbound" : "is-inbound"
     }`;
-    const isPreviewableMedia = ["image", "audio"].includes(message.type);
+    const templatePreview = message.type === "template"
+      ? whatsAppParseTemplatePreview(message.message)
+      : null;
+    const mediaType = whatsAppGetMediaType(message);
+    const isPreviewableMedia = ["image", "audio"].includes(mediaType);
     const isMediaPlaceholder = isPreviewableMedia &&
-      message.message === `[${message.type} message]`;
-    if (message.message && !isMediaPlaceholder) {
+      message.message === `[${mediaType} message]`;
+    if (templatePreview) {
+      const templateLabel = document.createElement("small");
+      templateLabel.className = "whatsapp-template-message-label";
+      templateLabel.textContent = whatsAppText("whatsAppTemplateMessageLabel");
+      const templateName = document.createElement("strong");
+      templateName.className = "whatsapp-template-message-name";
+      templateName.textContent = templatePreview.name;
+      bubble.append(templateLabel, templateName);
+      if (templatePreview.variables) {
+        const values = document.createElement("p");
+        values.className = "whatsapp-template-message-values";
+        values.textContent = whatsAppText("whatsAppTemplateMessageValues", {
+          values: templatePreview.variables,
+        });
+        bubble.appendChild(values);
+      }
+      if (templatePreview.hasImage || mediaType === "image") {
+        const imageLabel = document.createElement("small");
+        imageLabel.className = "whatsapp-template-message-image";
+        imageLabel.textContent = whatsAppText("whatsAppTemplateImageIncluded");
+        bubble.appendChild(imageLabel);
+      }
+      const bodyNote = document.createElement("small");
+      bodyNote.className = "whatsapp-template-body-note";
+      bodyNote.textContent = whatsAppText("whatsAppTemplateBodyUnavailable");
+      bubble.appendChild(bodyNote);
+    } else if (message.message && !isMediaPlaceholder) {
       const content = document.createElement("p");
       content.className = "whatsapp-message-content";
       content.textContent = message.message;
@@ -540,7 +767,7 @@ function whatsAppRenderMessages() {
     }
     if (isPreviewableMedia) {
       whatsAppRenderMediaMessage(message, bubble);
-    } else if (message.type && message.type !== "text") {
+    } else if (message.type && !["text", "template"].includes(message.type)) {
       const mediaNote = document.createElement("small");
       mediaNote.textContent = whatsAppText("whatsAppMediaUnsupported");
       bubble.appendChild(mediaNote);
@@ -576,11 +803,12 @@ function whatsAppRenderMessages() {
 
 function whatsAppRenderMediaMessage(message, bubble) {
   const mediaReference = String(message.mediaReference || "");
+  const mediaType = whatsAppGetMediaType(message);
   const cached = whatsAppUiState.mediaCache.get(message.id);
   const mediaContainer = document.createElement("div");
   mediaContainer.className = "whatsapp-message-media";
   if (cached) {
-    if (message.type === "image") {
+    if (mediaType === "image") {
       const image = document.createElement("img");
       image.alt = message.message && message.message !== "[image message]"
         ? message.message
@@ -615,7 +843,7 @@ function whatsAppRenderMediaMessage(message, bubble) {
     button.textContent = whatsAppText(
       loading
         ? "whatsAppLoadingMedia"
-        : message.type === "image"
+        : mediaType === "image"
           ? "whatsAppLoadImage"
           : "whatsAppLoadAudio",
     );
@@ -628,7 +856,9 @@ function whatsAppRenderMediaMessage(message, bubble) {
 async function whatsAppLoadMedia(messageId) {
   if (whatsAppUiState.mediaLoading.has(messageId)) return;
   const message = whatsAppUiState.messages.find(
-    (item) => item.id === messageId && ["image", "audio"].includes(item.type),
+    (item) =>
+      item.id === messageId &&
+      ["image", "audio"].includes(whatsAppGetMediaType(item)),
   );
   const phone = whatsAppUiState.activePhone;
   const mediaCacheGeneration = whatsAppUiState.mediaCacheGeneration;
@@ -645,12 +875,13 @@ async function whatsAppLoadMedia(messageId) {
           : result?.message || whatsAppText("whatsAppMediaLoadFailed"),
       );
     const mimeType = String(result.mimeType || "").toLowerCase();
-    const allowedMimeTypes = message.type === "image"
+    const mediaType = whatsAppGetMediaType(message);
+    const allowedMimeTypes = mediaType === "image"
       ? ["image/jpeg", "image/png"]
       : ["audio/aac", "audio/amr", "audio/mp4", "audio/mpeg", "audio/ogg"];
     const base64 = String(result.base64 || "");
     const maxLength = Math.ceil(
-      (message.type === "image" ? 5 : 16) * 1024 * 1024 / 3,
+      (mediaType === "image" ? 5 : 16) * 1024 * 1024 / 3,
     ) * 4;
     if (
       !allowedMimeTypes.includes(mimeType) ||
@@ -1136,6 +1367,10 @@ function whatsAppBindUi() {
     whatsAppElement("whatsAppSendTemplateButton")?.addEventListener(
       "click",
       whatsAppSendTemplate,
+    );
+    whatsAppElement("whatsAppRunDiagnosticsButton")?.addEventListener(
+      "click",
+      whatsAppRunDiagnostics,
     );
     whatsAppElement("whatsAppQrCampaignButton")?.addEventListener(
       "click",

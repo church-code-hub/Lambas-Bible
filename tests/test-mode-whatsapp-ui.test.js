@@ -43,24 +43,24 @@ test("WhatsApp inbox assets are in the Test Mode offline shell", () => {
     "utf8",
   );
 
-  assert.match(index, /app-whatsapp\.js\?v=8/);
+  assert.match(index, /app-whatsapp\.js\?v=9/);
   assert.match(index, /app-core\.js\?v=84/);
   assert.match(index, /app-cards-admin\.js\?v=79/);
-  assert.match(index, /app-i18n-ar\.js\?v=6/);
-  assert.match(index, /app-i18n-en\.js\?v=6/);
-  assert.match(index, /styles\.css\?v=105/);
-  assert.match(serviceWorker, /app-whatsapp\.js\?v=8/);
+  assert.match(index, /app-i18n-ar\.js\?v=7/);
+  assert.match(index, /app-i18n-en\.js\?v=7/);
+  assert.match(index, /styles\.css\?v=106/);
+  assert.match(serviceWorker, /app-whatsapp\.js\?v=9/);
   assert.match(serviceWorker, /app-core\.js\?v=84/);
   assert.match(serviceWorker, /app-cards-admin\.js\?v=79/);
-  assert.match(serviceWorker, /app-i18n-ar\.js\?v=6/);
-  assert.match(serviceWorker, /app-i18n-en\.js\?v=6/);
-  assert.match(serviceWorker, /styles\.css\?v=105/);
+  assert.match(serviceWorker, /app-i18n-ar\.js\?v=7/);
+  assert.match(serviceWorker, /app-i18n-en\.js\?v=7/);
+  assert.match(serviceWorker, /styles\.css\?v=106/);
   assert.match(styles, /10-whatsapp\.css\?v=4/);
   assert.match(serviceWorker, /css\/10-whatsapp\.css\?v=4/);
   assert.match(styles, /10-whatsapp\.css/);
-  assert.match(serviceWorker, /lambas-test-mode-shell-v36/);
-  assert.match(serviceWorker, /14-whatsapp-workspace\.css\?v=3/);
-  assert.match(serviceWorker, /app-whatsapp\.js\?v=8/);
+  assert.match(serviceWorker, /lambas-test-mode-shell-v37/);
+  assert.match(serviceWorker, /14-whatsapp-workspace\.css\?v=4/);
+  assert.match(serviceWorker, /app-whatsapp\.js\?v=9/);
 });
 
 test("WhatsApp inbox strings exist in both Test Mode languages", () => {
@@ -149,7 +149,7 @@ test("WhatsApp inbox selectors and script order match the Test Mode page", () =>
   for (const id of referencedIds)
     assert.ok(ids.has(id), `WhatsApp UI references missing element ${id}`);
   assert.ok(
-    index.indexOf('src="./js/app-whatsapp.js?v=8"') >
+    index.indexOf('src="./js/app-whatsapp.js?v=9"') >
       index.indexOf('src="./js/app-view-settings.js?v=1"'),
     "WhatsApp overrides should load after the existing view functions",
   );
@@ -198,6 +198,8 @@ test("WhatsApp workspace fills the available desktop and mobile viewport", () =>
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*inset-block-end:\s*calc\(68px/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(index, /class="whatsapp-settings-panel"[\s\S]*class="whatsapp-connection-details" open[\s\S]*id="whatsAppCampaigns"/);
+  assert.match(index, /id="whatsAppRunDiagnosticsButton"/);
+  assert.match(index, /id="whatsAppDiagnostics"[^>]+role="status"[^>]+aria-live="polite"/);
   assert.match(styles, /@media \(min-width: 1180px\)[\s\S]*grid-template-columns:\s*minmax\(270px,\s*31%\)\s*minmax\(0,\s*1fr\)/);
   assert.match(styles, /#whatsAppView \.whatsapp-reply-composer textarea/);
   assert.match(styles, /#whatsAppView \.whatsapp-reply-composer select:disabled/);
@@ -253,10 +255,13 @@ test("WhatsApp image and audio previews load on demand and remain in memory", as
   const renderFunction =
     source.match(/function whatsAppRenderMediaMessage\(message, bubble\) \{[\s\S]*?\n\}/)
       ?.[0] || "";
+  const mediaTypeFunction =
+    source.match(/function whatsAppGetMediaType\(message\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
   const loadFunction =
     source.match(/async function whatsAppLoadMedia\(messageId\) \{[\s\S]*?\n\}/)
       ?.[0] || "";
-  assert.ok(cacheFunction && renderFunction && loadFunction);
+  assert.ok(cacheFunction && renderFunction && mediaTypeFunction && loadFunction);
 
   for (const [type, mimeType, base64, elementType] of [
     ["image", "image/png", "iVBORw==", "img"],
@@ -310,7 +315,7 @@ test("WhatsApp image and audio previews load on demand and remain in memory", as
       },
     });
     vm.runInContext(
-      `${cacheFunction}\n${renderFunction}\n${loadFunction}\nglobalThis.renderMedia = whatsAppRenderMediaMessage;`,
+      `${cacheFunction}\n${mediaTypeFunction}\n${renderFunction}\n${loadFunction}\nglobalThis.renderMedia = whatsAppRenderMediaMessage;`,
       context,
     );
 
@@ -518,7 +523,8 @@ test("WhatsApp thread switches to the approved-template composer after the reply
   assert.equal(elements.whatsAppTemplateSelect.hidden, false);
   assert.equal(elements.whatsAppTemplateParameters.hidden, true);
   assert.equal(elements.whatsAppTemplateParametersLabel.hidden, true);
-  assert.equal(elements.whatsAppTemplateHelp.hidden, true);
+  assert.equal(elements.whatsAppTemplateHelp.hidden, false);
+  assert.equal(elements.whatsAppTemplateHelp.textContent, "whatsAppTemplateHelp");
   assert.equal(elements.whatsAppSendTemplateButton.disabled, false);
   assert.equal(elements.whatsAppActiveAvatar.textContent, "MJ");
 
@@ -540,6 +546,17 @@ test("WhatsApp thread switches to the approved-template composer after the reply
   assert.equal(elements.whatsAppTemplateSelect.hidden, false);
   assert.equal(elements.whatsAppSendTemplateButton.hidden, false);
   assert.equal(elements.whatsAppTemplateParameters.hidden, true);
+
+  context.whatsAppUiState.templates = {};
+  conversation.windowOpen = false;
+  elements.whatsAppTemplateSelect.value = "";
+  vm.runInContext("whatsAppRenderMessages();", context);
+  assert.equal(classState["is-template-mode"], true);
+  assert.equal(elements.whatsAppReplyInput.hidden, true);
+  assert.equal(elements.whatsAppSendButton.hidden, true);
+  assert.equal(elements.whatsAppTemplateSelect.hidden, true);
+  assert.equal(elements.whatsAppTemplateHelp.hidden, false);
+  assert.equal(elements.whatsAppTemplateHelp.textContent, "whatsAppNoApprovedTemplatesHelp");
 });
 
 test("accepted WhatsApp messages become unconfirmed if no delivery update arrives", () => {
@@ -575,6 +592,92 @@ test("accepted WhatsApp messages become unconfirmed if no delivery update arrive
     context.getDisplayStatus({ status: "delivered", timestamp: "" }),
     "delivered",
   );
+});
+
+test("WhatsApp template bubbles display submitted values and image-header previews", () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const parseFunction =
+    source.match(/function whatsAppParseTemplatePreview\(value\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  const mediaTypeFunction =
+    source.match(/function whatsAppGetMediaType\(message\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(parseFunction && mediaTypeFunction);
+  const context = vm.createContext({});
+  vm.runInContext(
+    `${parseFunction}\n${mediaTypeFunction}\nglobalThis.parsePreview = whatsAppParseTemplatePreview;\nglobalThis.getMediaType = whatsAppGetMediaType;`,
+    context,
+  );
+
+  assert.deepEqual(
+    { ...context.parsePreview("Template: birthday_test") },
+    { name: "birthday_test", variables: "", hasImage: false },
+  );
+  assert.deepEqual(
+    { ...context.parsePreview("Template: qr_test\nVariables: Sam\nImage attached") },
+    { name: "qr_test", variables: "Sam", hasImage: true },
+  );
+  assert.equal(
+    context.getMediaType({
+      type: "template",
+      mediaReference: "media-image-id",
+    }),
+    "image",
+  );
+});
+
+test("WhatsApp diagnostics button runs one read-only backend check at a time", async () => {
+  const source = fs.readFileSync(
+    path.join(frontendRoot, "js", "app-whatsapp.js"),
+    "utf8",
+  );
+  const runFunction =
+    source.match(/async function whatsAppRunDiagnostics\(\) \{[\s\S]*?\n\}/)
+      ?.[0] || "";
+  assert.ok(runFunction);
+  let resolveApiCall;
+  let apiCalls = 0;
+  const statusUpdates = [];
+  const button = {
+    disabled: false,
+    setAttribute() {},
+    removeAttribute() {},
+  };
+  const context = vm.createContext({
+    whatsAppUiState: { diagnosticsRunning: false },
+    whatsAppElement: (id) => id === "whatsAppRunDiagnosticsButton" ? button : null,
+    apiCall(action) {
+      apiCalls++;
+      assert.equal(action, "diagnose_whatsapp_delivery");
+      return new Promise((resolve) => {
+        resolveApiCall = resolve;
+      });
+    },
+    whatsAppSetLiveStatus(key) {
+      statusUpdates.push(key);
+    },
+    whatsAppRenderDiagnostics() {},
+    whatsAppText: (key) => key,
+  });
+  vm.runInContext(runFunction, context);
+
+  const firstRun = context.whatsAppRunDiagnostics();
+  const duplicateRun = context.whatsAppRunDiagnostics();
+  assert.equal(apiCalls, 1);
+  assert.equal(button.disabled, true);
+  resolveApiCall({
+    success: true,
+    checks: [{ id: "configuration", status: "ready" }],
+  });
+  await Promise.all([firstRun, duplicateRun]);
+  assert.equal(button.disabled, false);
+  assert.deepEqual(statusUpdates, [
+    "whatsAppDiagnosticsRunning",
+    "whatsAppDiagnosticsComplete",
+  ]);
 });
 
 test("WhatsApp connection status loads from App Settings", async () => {
